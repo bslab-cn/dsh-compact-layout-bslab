@@ -1,0 +1,9 @@
+# dsh-compact-layout bundle patch
+- insert:
+    - id: compact-layout
+      name: "dsh-compact-layout"
+      config:
+        enabled: true
+        mode: "compact"
+        navIconStrip: true
+        widenMain: true
