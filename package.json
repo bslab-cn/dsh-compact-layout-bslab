@@ -1,7 +1,7 @@
 {
   "name": "dsh-compact-layout",
-  "version": "0.1.0",
-  "description": "DeepSeek Harness (DSH) 高密度紧凑排版优化插件：左侧栏大幅瘦身（红绿灯/品牌区压薄、新会话精干、导航区改紧凑图标条、工作区行高收紧），并可选同步优化主对话区顶栏与宽屏阅读宽度。",
+  "version": "0.2.0",
+  "description": "DeepSeek Harness (DSH) 美学与高密度紧凑排版引擎 v0.2：左栏瘦身与树形分层、杂志级正文排版、4套高定主题皮肤（带可视化色卡与昼夜护栏）、浮空毛玻璃输入框与一键禅意专注模式。",
   "type": "module",
   "license": "MIT",
   "main": "./index.js",

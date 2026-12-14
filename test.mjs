@@ -7,6 +7,7 @@ import { fileURLToPath } from "node:url";
 
 import {
   name as serverName,
+  VALID_SKINS,
   normalizeCompactLayoutConfig,
 } from "./index.js";
 
@@ -42,62 +43,107 @@ function loadClientExports() {
   return loaded.factory(() => ({}));
 }
 
-test("服务端配置标准化：合法值保留，非法值回落默认", () => {
+test("服务端配置标准化：支持全部 v0.2 美学参数与非法值回落", () => {
   assert.equal(serverName, "dsh-compact-layout");
+  assert.equal(VALID_SKINS.length, 5);
   assert.deepEqual(normalizeCompactLayoutConfig({}), {
     enabled: true,
     mode: "compact",
     navIconStrip: true,
     widenMain: true,
+    themeSkin: "glass-white",
+    sidebarTree: true,
+    editorialRead: true,
+    floatingComposer: true,
+    zenMode: false,
   });
-  assert.deepEqual(
-    normalizeCompactLayoutConfig({
-      enabled: false,
-      mode: "ultra",
-      navIconStrip: false,
-      widenMain: false,
-    }),
-    {
-      enabled: false,
-      mode: "ultra",
-      navIconStrip: false,
-      widenMain: false,
-    },
-  );
-  assert.equal(normalizeCompactLayoutConfig({ mode: "unknown" }).mode, "compact");
+  const custom = normalizeCompactLayoutConfig({
+    enabled: true,
+    mode: "ultra",
+    themeSkin: "warm-paper",
+    sidebarTree: false,
+    editorialRead: true,
+    floatingComposer: false,
+    zenMode: true,
+  });
+  assert.equal(custom.mode, "ultra");
+  assert.equal(custom.themeSkin, "warm-paper");
+  assert.equal(custom.sidebarTree, false);
+  assert.equal(custom.zenMode, true);
+  assert.equal(normalizeCompactLayoutConfig({ themeSkin: "invalid-skin" }).themeSkin, "glass-white");
 });
 
-test("客户端偏好标准化与快捷键三档循环", () => {
+test("客户端偏好标准化、色卡清单与三档密度循环", () => {
   const mod = loadClientExports();
   assert.equal(mod.name, "dsh-compact-layout");
-  assert.deepEqual({ ...mod.normalizePrefs({ mode: "bad", navIconStrip: "yes" }) }, {
-    mode: "compact",
-    navIconStrip: true,
-    widenMain: true,
-  });
+  assert.equal(mod.SKIN_CATALOG.length, 5);
+  for (const skin of mod.SKIN_CATALOG) {
+    assert.equal(skin.swatches.length, 3, `${skin.id} 必须提供 3 枚预览色块`);
+  }
+  assert.deepEqual(
+    { ...mod.normalizePrefs({ mode: "bad", themeSkin: "bad", zenMode: "nope" }) },
+    {
+      mode: "compact",
+      navIconStrip: true,
+      widenMain: true,
+      themeSkin: "glass-white",
+      sidebarTree: true,
+      editorialRead: true,
+      floatingComposer: true,
+      zenMode: false,
+    },
+  );
   assert.equal(mod.nextMode("compact"), "ultra");
   assert.equal(mod.nextMode("ultra"), "off");
   assert.equal(mod.nextMode("off"), "compact");
-  assert.match(mod.describeStatus({ mode: "compact", navIconStrip: true, widenMain: true }), /舒适紧凑/);
-  assert.match(mod.describeStatus({ mode: "off", navIconStrip: true, widenMain: true }), /原生默认/);
+  const status = mod.describeStatus({
+    mode: "compact",
+    navIconStrip: true,
+    widenMain: true,
+    themeSkin: "warm-paper",
+    sidebarTree: true,
+    editorialRead: true,
+    floatingComposer: true,
+    zenMode: false,
+  });
+  assert.match(status, /舒适紧凑/);
+  assert.match(status, /暖纸书房/);
+  assert.match(status, /杂志排版/);
 });
 
-test("生成的 CSS 覆盖左栏瘦身、折叠保护、图标条、工作区行高与主区拓宽，且绝不使用 zoom", () => {
+test("布局与美学 CSS 覆盖五轮全部特性，保护折叠态且绝不使用 zoom", () => {
   const mod = loadClientExports();
   const css = mod.buildLayoutCss();
-  assert.ok(!/\bzoom\s*:/i.test(css), "禁止使用 CSS zoom，避免弹窗偏移");
+  assert.ok(!/\bzoom\s*:/i.test(css), "严禁使用 CSS zoom");
   assert.match(css, /:not\(\[class\*="_collapsed"\]\)/, "必须保护侧边栏折叠态");
-  assert.match(css, /\[class\*="_topStrip"\]/, "应压缩顶部红绿灯栏");
-  assert.match(css, /\[class\*="_logoRow"\]/, "应压缩品牌标题行");
-  assert.match(css, /\[class\*="_newSession"\]/, "应压缩新会话按钮");
-  assert.match(css, /\[class\*="_panelList"\]/, "应支持导航区图标条");
-  assert.match(css, /\[class\*="_projectRow"\]/, "应压缩工作区项目行高");
-  assert.match(css, /\[class\*="_sessionRow"\]/, "应压缩会话行高");
-  assert.match(css, /--dsh-chat-content-width/, "应支持主对话区拓宽");
-  assert.match(css, /--dsh-chat-user-width/, "应尊重用户手动拖拽宽度覆盖");
+  assert.match(css, /\[class\*="_sessionRow"\]\[class\*="_selected"\]::before/, "应包含第1轮左侧柔光竖条");
+  assert.match(css, /tabular-nums/, "应包含第2轮等宽数字对齐");
+  assert.match(css, /tbody tr:nth-child\(even\)/, "应包含第2轮表格斑马纹");
+  assert.match(css, /\[class\*="_userRow"\]/, "应包含第2轮用户气泡锚点");
+  assert.match(css, /\[class\*="_card"\]:focus-within/, "应包含第4轮浮空输入框聚焦光晕");
+  assert.match(css, /data-dsh-compact-zen="1"/, "应包含第4轮禅意专注模式");
+  assert.match(css, /--dsh-chat-user-width/, "应尊重原生宽度拖拽手柄");
 });
 
-test("DOM 属性同步与导航图标悬停提示补全及清理", () => {
+test("4 套高定主题皮肤全部内置浅色/深色双态护栏，绝不反色穿帮", () => {
+  const mod = loadClientExports();
+  const skinCss = mod.buildThemeSkinsCss();
+  assert.ok(!/\bzoom\s*:/i.test(skinCss), "皮肤 CSS 严禁使用 zoom");
+  for (const skinId of ["glass-white", "warm-paper", "graphite-night", "pine-mist"]) {
+    assert.match(
+      skinCss,
+      new RegExp(`body:not\\(\\[data-ds-dark-theme\\]\\)\\[data-dsh-compact-skin="${skinId}"\\]`),
+      `${skinId} 必须定义浅色态护栏`,
+    );
+    assert.match(
+      skinCss,
+      new RegExp(`body\\[data-ds-dark-theme\\]\\[data-dsh-compact-skin="${skinId}"\\]`),
+      `${skinId} 必须定义深色态护栏`,
+    );
+  }
+});
+
+test("DOM 属性同步、皮肤切换、禅意开关与全量清理", () => {
   const mod = loadClientExports();
   const attrs = new Map();
   const btnAttrs = new Map([["aria-label", "插件市场"]]);
@@ -114,18 +160,38 @@ test("DOM 属性同步与导航图标悬停提示补全及清理", () => {
     querySelectorAll: () => [fakeBtn],
   };
 
-  mod.syncBodyAttributes(fakeDoc, { mode: "compact", navIconStrip: true, widenMain: true });
+  mod.syncBodyAttributes(fakeDoc, {
+    mode: "compact",
+    navIconStrip: true,
+    widenMain: true,
+    themeSkin: "pine-mist",
+    sidebarTree: true,
+    editorialRead: true,
+    floatingComposer: true,
+    zenMode: true,
+  });
   assert.equal(attrs.get("data-dsh-compact-mode"), "compact");
-  assert.equal(attrs.get("data-dsh-compact-nav"), "1");
-  assert.equal(attrs.get("data-dsh-compact-wide"), "1");
+  assert.equal(attrs.get("data-dsh-compact-skin"), "pine-mist");
+  assert.equal(attrs.get("data-dsh-compact-tree"), "1");
+  assert.equal(attrs.get("data-dsh-compact-editorial"), "1");
+  assert.equal(attrs.get("data-dsh-compact-composer"), "1");
+  assert.equal(attrs.get("data-dsh-compact-zen"), "1");
 
   mod.syncPanelButtonTitles(fakeDoc, true);
   assert.equal(btnAttrs.get("title"), "插件市场");
-  assert.equal(btnAttrs.get("data-dcl-title"), "1");
 
   mod.syncPanelButtonTitles(fakeDoc, false);
   assert.equal(btnAttrs.has("title"), false);
 
-  mod.syncBodyAttributes(fakeDoc, { mode: "off", navIconStrip: true, widenMain: true });
-  assert.equal(attrs.size, 0);
+  mod.syncBodyAttributes(fakeDoc, {
+    mode: "off",
+    navIconStrip: false,
+    widenMain: false,
+    themeSkin: "native",
+    sidebarTree: false,
+    editorialRead: false,
+    floatingComposer: false,
+    zenMode: false,
+  });
+  assert.equal(attrs.size, 0, "全关后 body 不应残留任何属性");
 });

@@ -1,4 +1,4 @@
-# dsh-compact-layout bundle patch
+# dsh-compact-layout v0.2 bundle patch
 - insert:
     - id: compact-layout
       name: "dsh-compact-layout"
@@ -7,3 +7,8 @@
         mode: "compact"
         navIconStrip: true
         widenMain: true
+        themeSkin: "glass-white"
+        sidebarTree: true
+        editorialRead: true
+        floatingComposer: true
+        zenMode: false

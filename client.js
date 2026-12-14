@@ -8,13 +8,22 @@ window.__ModuleLoader__.load({
     const name = "dsh-compact-layout";
     const inject = ["slots"];
 
-    const STORAGE_KEY = "dsh_compact_layout_prefs_v1";
+    const STORAGE_KEY = "dsh_compact_layout_prefs_v2";
+    const LEGACY_STORAGE_KEY = "dsh_compact_layout_prefs_v1";
     const LAYOUT_STYLE_ID = "dsh-compact-layout-style";
+    const SKIN_STYLE_ID = "dsh-compact-layout-skins";
     const UI_STYLE_ID = "dsh-compact-layout-ui";
     const TOAST_ID = "dsh-compact-layout-toast";
+    const ZEN_PILL_ID = "dsh-compact-layout-zen-pill";
+
     const BODY_MODE_ATTR = "data-dsh-compact-mode";
     const BODY_NAV_ATTR = "data-dsh-compact-nav";
     const BODY_WIDE_ATTR = "data-dsh-compact-wide";
+    const BODY_SKIN_ATTR = "data-dsh-compact-skin";
+    const BODY_TREE_ATTR = "data-dsh-compact-tree";
+    const BODY_EDITORIAL_ATTR = "data-dsh-compact-editorial";
+    const BODY_COMPOSER_ATTR = "data-dsh-compact-composer";
+    const BODY_ZEN_ATTR = "data-dsh-compact-zen";
 
     const VALID_MODES = Object.freeze(["compact", "ultra", "off"]);
     const MODE_LABELS = Object.freeze({
@@ -23,21 +32,72 @@ window.__ModuleLoader__.load({
       off: "原生关闭",
     });
 
+    const SKIN_CATALOG = Object.freeze([
+      {
+        id: "native",
+        label: "原生默认",
+        desc: "跟随 DSH 原版配色",
+        swatches: ["#ffffff", "#f5f7fa", "#4d6bfe"],
+      },
+      {
+        id: "glass-white",
+        label: "琉璃静白",
+        desc: "苹果清透磨砂质感",
+        swatches: ["#fcfdff", "#edf2fb", "#2563eb"],
+      },
+      {
+        id: "warm-paper",
+        label: "暖纸书房",
+        desc: "纸墨护眼 · 夜读暖胡桃",
+        swatches: ["#faf8f4", "#f1ece3", "#b45309"],
+      },
+      {
+        id: "graphite-night",
+        label: "星夜石墨",
+        desc: "Linear 层叠石墨质感",
+        swatches: ["#14171f", "#1c212d", "#6e9bff"],
+      },
+      {
+        id: "pine-mist",
+        label: "远山松烟",
+        desc: "清雅松烟青灰 · 温润玉青",
+        swatches: ["#f4f7f6", "#e6eeec", "#0f766e"],
+      },
+    ]);
+
+    const VALID_SKINS = Object.freeze(SKIN_CATALOG.map((s) => s.id));
+    const SKIN_LABEL_MAP = Object.freeze(
+      Object.fromEntries(SKIN_CATALOG.map((s) => [s.id, s.label])),
+    );
+
     const DEFAULT_PREFS = Object.freeze({
       mode: "compact",
       navIconStrip: true,
       widenMain: true,
+      themeSkin: "glass-white",
+      sidebarTree: true,
+      editorialRead: true,
+      floatingComposer: true,
+      zenMode: false,
     });
 
     function normalizePrefs(raw = {}) {
       const mode = VALID_MODES.includes(raw?.mode) ? raw.mode : DEFAULT_PREFS.mode;
-      const navIconStrip =
-        typeof raw?.navIconStrip === "boolean"
-          ? raw.navIconStrip
-          : DEFAULT_PREFS.navIconStrip;
-      const widenMain =
-        typeof raw?.widenMain === "boolean" ? raw.widenMain : DEFAULT_PREFS.widenMain;
-      return { mode, navIconStrip, widenMain };
+      const themeSkin = VALID_SKINS.includes(raw?.themeSkin)
+        ? raw.themeSkin
+        : DEFAULT_PREFS.themeSkin;
+      const boolOr = (val, fallback) => (typeof val === "boolean" ? val : fallback);
+
+      return {
+        mode,
+        navIconStrip: boolOr(raw?.navIconStrip, DEFAULT_PREFS.navIconStrip),
+        widenMain: boolOr(raw?.widenMain, DEFAULT_PREFS.widenMain),
+        themeSkin,
+        sidebarTree: boolOr(raw?.sidebarTree, DEFAULT_PREFS.sidebarTree),
+        editorialRead: boolOr(raw?.editorialRead, DEFAULT_PREFS.editorialRead),
+        floatingComposer: boolOr(raw?.floatingComposer, DEFAULT_PREFS.floatingComposer),
+        zenMode: boolOr(raw?.zenMode, DEFAULT_PREFS.zenMode),
+      };
     }
 
     function nextMode(current) {
@@ -46,23 +106,30 @@ window.__ModuleLoader__.load({
     }
 
     function describeStatus(prefs) {
-      if (prefs.mode === "off") {
-        return "原生默认排版（未启用紧凑优化）";
-      }
       const parts = [MODE_LABELS[prefs.mode] || "舒适紧凑"];
-      parts.push(prefs.navIconStrip ? "导航图标条" : "导航紧凑列表");
-      parts.push(prefs.widenMain ? "主对话区已拓宽" : "主对话区保持原生");
+      parts.push(`皮肤：${SKIN_LABEL_MAP[prefs.themeSkin] || "原生默认"}`);
+      const activeModules = [];
+      if (prefs.mode !== "off" && prefs.navIconStrip) activeModules.push("图标条");
+      if (prefs.sidebarTree) activeModules.push("树形分层");
+      if (prefs.editorialRead) activeModules.push("杂志排版");
+      if (prefs.floatingComposer) activeModules.push("浮空输入框");
+      if (prefs.zenMode) activeModules.push("禅意专注");
+      if (activeModules.length > 0) {
+        parts.push(activeModules.join(" / "));
+      }
       return parts.join(" · ");
     }
 
     /**
-     * 生成高优先级紧凑排版 CSS。
-     * 所有选择器均采用模块类名语义后缀（如 [class*="_logoRow"]），
-     * 兼容 DSH 版本升级时的 CSS Modules 哈希变化；绝不使用 CSS zoom，零弹窗坐标偏移。
+     * 第 1 / 2 / 4 轮核心结构与美学样式：
+     * - 左侧栏紧凑瘦身 + Linear 级树形分层与柔光锚点
+     * - 主对话区拓宽 + 杂志级阅读器排版（中英混排、表格、标题、引用、气泡）
+     * - 浮空微玻璃输入框 + 顶栏无界融边 + 禅意专注模式
+     * 全程零 zoom，兼容 CSS Modules 哈希变化，严格保护折叠态。
      */
     function buildLayoutCss() {
       return `
-/* ================= 1. 左侧栏基础瘦身（compact / ultra 共用） ================= */
+/* ================= A. 左侧栏基础瘦身（compact / ultra） ================= */
 html body[${BODY_MODE_ATTR}="compact"] [class*="_root"]:not([class*="_collapsed"]),
 html body[${BODY_MODE_ATTR}="ultra"] [class*="_root"]:not([class*="_collapsed"]) {
   --dsh-sidebar-inline-padding: 6px;
@@ -71,7 +138,6 @@ html body[${BODY_MODE_ATTR}="ultra"] [class*="_root"]:not([class*="_collapsed"])
   --dsh-sidebar-paint-inset: 2px;
 }
 
-/* 顶部红绿灯栏压薄（保留 macOS 红绿灯与窗口拖拽安全高度） */
 html body[${BODY_MODE_ATTR}="compact"] [class*="_root"]:not([class*="_collapsed"]) > [class*="_topStrip"] {
   height: 36px;
   padding: 0 8px 0;
@@ -82,7 +148,6 @@ html body[${BODY_MODE_ATTR}="ultra"] [class*="_root"]:not([class*="_collapsed"])
   padding: 0 8px 0;
 }
 
-/* 品牌标题行：从 60px 大幅压薄到 30px，ultra 档直接隐藏大字标题 */
 html body[${BODY_MODE_ATTR}="compact"] [class*="_root"]:not([class*="_collapsed"]) > [class*="_topStrip"] + [class*="_logoRow"] {
   margin-top: -4px;
 }
@@ -116,8 +181,8 @@ html body[${BODY_MODE_ATTR}="ultra"] [class*="_root"]:not([class*="_collapsed"])
   pointer-events: none;
 }
 
-/* 「新会话」按钮从 38px 压精干 */
-html body[${BODY_MODE_ATTR}="compact"] [class*="_root"]:not([class*="_collapsed"]) [class*="_newSessionRow"] {
+html body[${BODY_MODE_ATTR}="compact"] [class*="_root"]:not([class*="_collapsed"]) [class*="_newSessionRow"],
+html body[${BODY_MODE_ATTR}="ultra"] [class*="_root"]:not([class*="_collapsed"]) [class*="_newSessionRow"] {
   margin-top: 2px;
   margin-bottom: 2px;
   gap: 4px;
@@ -131,12 +196,6 @@ html body[${BODY_MODE_ATTR}="compact"] [class*="_root"]:not([class*="_collapsed"
   border-radius: var(--dsw-radius-sm, 6px);
 }
 
-html body[${BODY_MODE_ATTR}="ultra"] [class*="_root"]:not([class*="_collapsed"]) [class*="_newSessionRow"] {
-  margin-top: 2px;
-  margin-bottom: 2px;
-  gap: 4px;
-}
-
 html body[${BODY_MODE_ATTR}="ultra"] [class*="_root"]:not([class*="_collapsed"]) [class*="_newSession"] {
   height: 25px;
   padding: 2px 8px;
@@ -145,7 +204,6 @@ html body[${BODY_MODE_ATTR}="ultra"] [class*="_root"]:not([class*="_collapsed"])
   border-radius: var(--dsw-radius-sm, 6px);
 }
 
-/* 滚动容器顶部空隙收紧 */
 html body[${BODY_MODE_ATTR}="compact"] [class*="_root"]:not([class*="_collapsed"]) [class*="_scrollRegion"],
 html body[${BODY_MODE_ATTR}="ultra"] [class*="_root"]:not([class*="_collapsed"]) [class*="_scrollRegion"] {
   margin-top: 2px;
@@ -156,8 +214,7 @@ html body[${BODY_MODE_ATTR}="ultra"] [class*="_root"]:not([class*="_collapsed"])
   grid-template-rows: 2px max-content 2px max-content;
 }
 
-/* ================= 2. 导航区（紧凑列表 vs 紧凑图标条） ================= */
-/* 未开启图标条时：仍压薄行高 */
+/* 导航区：紧凑列表 vs 紧凑图标条 */
 html body[${BODY_MODE_ATTR}="compact"][${BODY_NAV_ATTR}="0"] [class*="_root"]:not([class*="_collapsed"]) [class*="_panelList"],
 html body[${BODY_MODE_ATTR}="ultra"][${BODY_NAV_ATTR}="0"] [class*="_root"]:not([class*="_collapsed"]) [class*="_panelList"] {
   gap: 1px;
@@ -180,7 +237,6 @@ html body[${BODY_MODE_ATTR}="ultra"][${BODY_NAV_ATTR}="0"] [class*="_root"]:not(
   line-height: 18px;
 }
 
-/* 开启图标条时：导航入口横向排成一排紧凑图标 */
 html body[${BODY_MODE_ATTR}="compact"][${BODY_NAV_ATTR}="1"] [class*="_root"]:not([class*="_collapsed"]) [class*="_panelList"],
 html body[${BODY_MODE_ATTR}="ultra"][${BODY_NAV_ATTR}="1"] [class*="_root"]:not([class*="_collapsed"]) [class*="_panelList"] {
   flex-direction: row;
@@ -188,7 +244,7 @@ html body[${BODY_MODE_ATTR}="ultra"][${BODY_NAV_ATTR}="1"] [class*="_root"]:not(
   align-items: center;
   gap: 3px;
   margin-bottom: 4px;
-  padding: 2px 2px 4px;
+  padding: 2px 2px 5px;
   border-bottom: 0.5px solid var(--dsw-alias-border-l3, rgba(127, 127, 127, 0.14));
 }
 
@@ -219,7 +275,7 @@ html body[${BODY_MODE_ATTR}="ultra"][${BODY_NAV_ATTR}="1"] [class*="_root"]:not(
   display: none;
 }
 
-/* ================= 3. 工作区标题栏 + 项目/会话行高压缩 ================= */
+/* 工作区标题栏 + 行高 */
 html body[${BODY_MODE_ATTR}="compact"] [class*="_regionArea"] [class*="_root"] {
   --workspace-toolbar-height: 26px;
 }
@@ -266,7 +322,6 @@ html body[${BODY_MODE_ATTR}="ultra"] [class*="_searchResultRow"] {
   padding-bottom: 2px;
 }
 
-/* 左侧栏底部设置区收紧 */
 html body[${BODY_MODE_ATTR}="compact"] [class*="_footArea"] button,
 html body[${BODY_MODE_ATTR}="ultra"] [class*="_footArea"] button {
   min-height: 28px;
@@ -274,7 +329,80 @@ html body[${BODY_MODE_ATTR}="ultra"] [class*="_footArea"] button {
   padding-bottom: 3px;
 }
 
-/* ================= 4. 主对话区顶栏压薄 + 宽屏阅读/输入区拓宽 ================= */
+/* ================= B. 第 1 轮：左栏 Linear 级树形分层与柔光锚点 ================= */
+html body[${BODY_TREE_ATTR}="1"] [class*="_projectRow"] {
+  font-weight: 560;
+  margin-top: 3px;
+  letter-spacing: 0.005em;
+  transition: background-color 140ms ease, color 140ms ease;
+}
+
+html body[${BODY_TREE_ATTR}="1"] [class*="_projectRow"] [class*="_folderActive"],
+html body[${BODY_TREE_ATTR}="1"] [class*="_projectRow"]:hover svg {
+  color: var(--dsw-alias-state-business-primary, #3b82f6);
+}
+
+html body[${BODY_TREE_ATTR}="1"] [class*="_sessionRow"] {
+  position: relative;
+  color: var(--dsw-alias-label-secondary, inherit);
+  transition: background-color 140ms ease, color 140ms ease;
+}
+
+/* 细腻树形缩进竖向引导线 */
+html body[${BODY_TREE_ATTR}="1"] [class*="_sessionRow"]::before {
+  content: "";
+  position: absolute;
+  left: 14px;
+  top: 3px;
+  bottom: 3px;
+  width: 1px;
+  background: var(--dsw-alias-border-l3, rgba(127, 127, 127, 0.16));
+  opacity: 0.55;
+  pointer-events: none;
+  transition: background-color 140ms ease, opacity 140ms ease, width 140ms ease;
+}
+
+html body[${BODY_TREE_ATTR}="1"] [class*="_sessionRow"]:hover {
+  color: var(--dsw-alias-label-primary, inherit);
+}
+
+/* 激活会话：左侧 3px 品牌柔光指示条 + 微磨砂胶囊底色 */
+html body[${BODY_TREE_ATTR}="1"] [class*="_sessionRow"][class*="_selected"] {
+  color: var(--dsw-alias-label-primary, inherit);
+  font-weight: 520;
+  background-color: color-mix(
+    in srgb,
+    var(--dsw-alias-state-business-primary, #3b82f6) 11%,
+    var(--dsw-alias-interactive-bg-hover, rgba(127, 127, 127, 0.08))
+  );
+  box-shadow: inset 0 0 0 0.5px color-mix(
+    in srgb,
+    var(--dsw-alias-state-business-primary, #3b82f6) 24%,
+    transparent
+  );
+}
+
+html body[${BODY_TREE_ATTR}="1"] [class*="_sessionRow"][class*="_selected"]::before {
+  left: 5px;
+  top: 4px;
+  bottom: 4px;
+  width: 3px;
+  border-radius: 999px;
+  opacity: 1;
+  background: var(--dsw-alias-state-business-primary, #3b82f6);
+  box-shadow: 0 0 8px color-mix(
+    in srgb,
+    var(--dsw-alias-state-business-primary, #3b82f6) 45%,
+    transparent
+  );
+}
+
+/* 后台运行状态微呼吸点 */
+html body[${BODY_TREE_ATTR}="1"] [class*="_sessionRow"] [class*="_dot"] {
+  box-shadow: 0 0 6px currentColor;
+}
+
+/* ================= C. 主对话区拓宽与顶栏瘦身 ================= */
 html body[${BODY_MODE_ATTR}="compact"][${BODY_WIDE_ATTR}="1"] [data-phase] > [class*="_header"] {
   min-height: 46px;
   padding: 6px 20px 4px 16px;
@@ -302,18 +430,358 @@ html body[${BODY_MODE_ATTR}="ultra"][${BODY_WIDE_ATTR}="1"] [data-phase] [class*
   --dsh-composer-card-max-width: calc(var(--dsh-chat-content-width) + 24px);
   --dsh-composer-side-clearance: 8px;
 }
+
+/* ================= D. 第 2 轮：杂志级阅读器正文排版 ================= */
+html body[${BODY_EDITORIAL_ATTR}="1"] [class*="_body"] {
+  font-variant-numeric: tabular-nums;
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+}
+
+html body[${BODY_EDITORIAL_ATTR}="1"] [class*="_body"] h2 {
+  margin-top: 1.35em;
+  margin-bottom: 0.55em;
+  padding-left: 10px;
+  border-left: 3px solid var(--dsw-alias-state-business-primary, #3b82f6);
+  letter-spacing: 0.01em;
+}
+
+html body[${BODY_EDITORIAL_ATTR}="1"] [class*="_body"] h3 {
+  margin-top: 1.15em;
+  margin-bottom: 0.45em;
+  padding-left: 8px;
+  border-left: 2px solid color-mix(
+    in srgb,
+    var(--dsw-alias-state-business-primary, #3b82f6) 55%,
+    transparent
+  );
+}
+
+html body[${BODY_EDITORIAL_ATTR}="1"] [class*="_body"] p {
+  margin-block: 0.55em;
+  line-height: 1.72;
+}
+
+html body[${BODY_EDITORIAL_ATTR}="1"] [class*="_body"] blockquote {
+  margin-block: 0.8em;
+  padding: 10px 14px;
+  border-left: 3px solid var(--dsw-alias-state-business-primary, #3b82f6);
+  border-radius: 0 10px 10px 0;
+  background: color-mix(
+    in srgb,
+    var(--dsw-alias-state-business-primary, #3b82f6) 5%,
+    var(--dsw-alias-bg-layer-1, rgba(127, 127, 127, 0.06))
+  );
+}
+
+/* 杂志级圆角表格卡片 + 斑马纹 + 悬停行高亮 */
+html body[${BODY_EDITORIAL_ATTR}="1"] [class*="_body"] table {
+  width: 100%;
+  border-collapse: separate;
+  border-spacing: 0;
+  border: 1px solid var(--dsw-alias-border-l2, rgba(127, 127, 127, 0.16));
+  border-radius: 10px;
+  overflow: hidden;
+  margin-block: 0.9em;
+  font-variant-numeric: tabular-nums;
+}
+
+html body[${BODY_EDITORIAL_ATTR}="1"] [class*="_body"] thead th {
+  background: color-mix(
+    in srgb,
+    var(--dsw-alias-state-business-primary, #3b82f6) 7%,
+    var(--dsw-alias-bg-layer-2, rgba(127, 127, 127, 0.08))
+  );
+  font-weight: 600;
+  text-align: left;
+  padding: 8px 12px;
+  border-bottom: 1px solid var(--dsw-alias-border-l2, rgba(127, 127, 127, 0.16));
+}
+
+html body[${BODY_EDITORIAL_ATTR}="1"] [class*="_body"] tbody td {
+  padding: 7px 12px;
+  border-bottom: 0.5px solid var(--dsw-alias-border-l3, rgba(127, 127, 127, 0.12));
+}
+
+html body[${BODY_EDITORIAL_ATTR}="1"] [class*="_body"] tbody tr:last-child td {
+  border-bottom: none;
+}
+
+html body[${BODY_EDITORIAL_ATTR}="1"] [class*="_body"] tbody tr:nth-child(even) td {
+  background: color-mix(
+    in srgb,
+    var(--dsw-alias-interactive-bg-hover, rgba(127, 127, 127, 0.04)) 55%,
+    transparent
+  );
+}
+
+html body[${BODY_EDITORIAL_ATTR}="1"] [class*="_body"] tbody tr:hover td {
+  background: color-mix(
+    in srgb,
+    var(--dsw-alias-state-business-primary, #3b82f6) 7%,
+    transparent
+  );
+}
+
+/* 代码块圆角与细腻描边 */
+html body[${BODY_EDITORIAL_ATTR}="1"] [class*="_body"] pre {
+  border-radius: 10px;
+  border: 1px solid var(--dsw-alias-border-l3, rgba(127, 127, 127, 0.16));
+}
+
+/* 用户提问气泡柔和锚点，回翻长对话一眼定位 */
+html body[${BODY_EDITORIAL_ATTR}="1"] [class*="_userRow"] > div:first-child {
+  border: 0.5px solid color-mix(
+    in srgb,
+    var(--dsw-alias-state-business-primary, #3b82f6) 22%,
+    var(--dsw-alias-border-l2, rgba(127, 127, 127, 0.14))
+  );
+  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.04);
+}
+
+/* ================= E. 第 4 轮：浮空微玻璃输入框 + 顶栏无界融边 ================= */
+html body[${BODY_COMPOSER_ATTR}="1"] [data-phase] > [class*="_header"] {
+  border-bottom-color: color-mix(
+    in srgb,
+    var(--dsw-alias-border-l3, rgba(127, 127, 127, 0.14)) 55%,
+    transparent
+  );
+  background: color-mix(in srgb, var(--dsw-alias-bg-base, #ffffff) 86%, transparent);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+}
+
+html body[${BODY_COMPOSER_ATTR}="1"] [class*="_card"] {
+  background: color-mix(
+    in srgb,
+    var(--dsw-alias-bg-layer-1, var(--dsw-alias-bg-base, #ffffff)) 88%,
+    transparent
+  );
+  backdrop-filter: blur(18px) saturate(140%);
+  -webkit-backdrop-filter: blur(18px) saturate(140%);
+  box-shadow:
+    0 10px 30px -10px rgba(15, 23, 42, 0.14),
+    0 2px 8px -2px rgba(15, 23, 42, 0.06),
+    inset 0 0 0 0.5px var(--dsw-alias-border-l2, rgba(127, 127, 127, 0.16));
+  transition: box-shadow 180ms ease, border-color 180ms ease, transform 180ms ease;
+}
+
+html body[data-ds-dark-theme][${BODY_COMPOSER_ATTR}="1"] [class*="_card"] {
+  box-shadow:
+    0 14px 36px -10px rgba(0, 0, 0, 0.52),
+    0 2px 10px -2px rgba(0, 0, 0, 0.34),
+    inset 0 0 0 0.5px rgba(255, 255, 255, 0.12);
+}
+
+html body[${BODY_COMPOSER_ATTR}="1"] [class*="_card"]:focus-within {
+  box-shadow:
+    0 14px 34px -10px color-mix(in srgb, var(--dsw-alias-state-business-primary, #3b82f6) 24%, rgba(15, 23, 42, 0.14)),
+    0 0 0 1.5px color-mix(in srgb, var(--dsw-alias-state-business-primary, #3b82f6) 46%, transparent);
+}
+
+/* ================= F. 第 4 轮：一键禅意专注模式（Zen Mode） ================= */
+html body[${BODY_ZEN_ATTR}="1"] [class*="_frame"] {
+  grid-template-columns: 0px minmax(0, 1fr) 0px !important;
+}
+
+html body[${BODY_ZEN_ATTR}="1"] [class*="_sidebarCol"],
+html body[${BODY_ZEN_ATTR}="1"] [class*="_rightbarCol"],
+html body[${BODY_ZEN_ATTR}="1"] [class*="_handle"] {
+  opacity: 0;
+  pointer-events: none;
+  overflow: hidden;
+  border: none !important;
+}
+
+html body[${BODY_ZEN_ATTR}="1"] [data-phase] [class*="_body"] {
+  --dsh-chat-content-width: clamp(720px, 68vw, 960px);
+}
+
+#${ZEN_PILL_ID} {
+  position: fixed;
+  top: 10px;
+  right: 16px;
+  z-index: 2147482900;
+  display: none;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 11px;
+  border-radius: 999px;
+  border: 0.5px solid var(--dsw-alias-border-l2, rgba(127, 127, 127, 0.25));
+  background: color-mix(in srgb, var(--dsw-alias-bg-base, #ffffff) 82%, transparent);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  color: var(--dsw-alias-label-secondary, inherit);
+  font-size: 12px;
+  line-height: 16px;
+  cursor: pointer;
+  opacity: 0.55;
+  transition: opacity 150ms ease, color 150ms ease;
+}
+
+#${ZEN_PILL_ID}:hover {
+  opacity: 1;
+  color: var(--dsw-alias-label-primary, inherit);
+}
+
+html body[${BODY_ZEN_ATTR}="1"] #${ZEN_PILL_ID} {
+  display: inline-flex;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html body [${BODY_TREE_ATTR}],
+  html body [${BODY_COMPOSER_ATTR}] [class*="_card"] {
+    transition: none !important;
+  }
+}
+`;
+    }
+
+    /**
+     * 第 3 & 5 轮：4 套高定主题皮肤引擎（全部内置浅色/深色双态护栏，绝不反色穿帮）。
+     */
+    function buildThemeSkinsCss() {
+      return `
+/* -------- 1. 琉璃静白 (glass-white) -------- */
+html body:not([data-ds-dark-theme])[${BODY_SKIN_ATTR}="glass-white"] {
+  --dsw-alias-bg-base: #fcfdff;
+  --dsw-alias-bg-layer-1: #ffffff;
+  --dsw-alias-bg-layer-2: #f4f7fc;
+  --dsw-specific-sidebar-fill: #f2f5fb;
+  --dsw-alias-label-primary: #111827;
+  --dsw-alias-label-secondary: #4b5563;
+  --dsw-alias-label-tertiary: #6b7280;
+  --dsw-alias-border-l2: rgba(15, 23, 42, 0.08);
+  --dsw-alias-border-l3: rgba(15, 23, 42, 0.11);
+  --dsw-alias-interactive-bg-hover: rgba(37, 99, 235, 0.065);
+  --dsw-alias-state-business-primary: #2563eb;
+}
+html[data-platform="darwin"] body:not([data-ds-dark-theme])[${BODY_SKIN_ATTR}="glass-white"] {
+  --dsw-specific-sidebar-tint: rgba(244, 248, 255, 0.52);
+}
+html body[data-ds-dark-theme][${BODY_SKIN_ATTR}="glass-white"] {
+  --dsw-alias-bg-base: #141922;
+  --dsw-alias-bg-layer-1: #1a212d;
+  --dsw-alias-bg-layer-2: #212a38;
+  --dsw-specific-sidebar-fill: #10151e;
+  --dsw-alias-label-primary: #eef2f8;
+  --dsw-alias-label-secondary: #aeb8c9;
+  --dsw-alias-label-tertiary: #7f8ca3;
+  --dsw-alias-border-l2: rgba(226, 232, 240, 0.11);
+  --dsw-alias-border-l3: rgba(226, 232, 240, 0.15);
+  --dsw-alias-interactive-bg-hover: rgba(147, 197, 253, 0.09);
+  --dsw-alias-state-business-primary: #60a5fa;
+}
+
+/* -------- 2. 暖纸书房 (warm-paper) -------- */
+html body:not([data-ds-dark-theme])[${BODY_SKIN_ATTR}="warm-paper"] {
+  --dsw-alias-bg-base: #faf8f4;
+  --dsw-alias-bg-layer-1: #fffdf9;
+  --dsw-alias-bg-layer-2: #f3eee5;
+  --dsw-specific-sidebar-fill: #f1ece3;
+  --dsw-alias-label-primary: #24211d;
+  --dsw-alias-label-secondary: #5c5449;
+  --dsw-alias-label-tertiary: #7c7265;
+  --dsw-alias-border-l2: rgba(74, 58, 40, 0.11);
+  --dsw-alias-border-l3: rgba(74, 58, 40, 0.15);
+  --dsw-alias-interactive-bg-hover: rgba(180, 83, 9, 0.075);
+  --dsw-alias-state-business-primary: #b45309;
+}
+html[data-platform="darwin"] body:not([data-ds-dark-theme])[${BODY_SKIN_ATTR}="warm-paper"] {
+  --dsw-specific-sidebar-tint: rgba(243, 236, 224, 0.68);
+}
+html body[data-ds-dark-theme][${BODY_SKIN_ATTR}="warm-paper"] {
+  --dsw-alias-bg-base: #1c1916;
+  --dsw-alias-bg-layer-1: #24201c;
+  --dsw-alias-bg-layer-2: #2d2823;
+  --dsw-specific-sidebar-fill: #171412;
+  --dsw-alias-label-primary: #eee7dd;
+  --dsw-alias-label-secondary: #bcb1a2;
+  --dsw-alias-label-tertiary: #8f8476;
+  --dsw-alias-border-l2: rgba(238, 224, 205, 0.12);
+  --dsw-alias-border-l3: rgba(238, 224, 205, 0.16);
+  --dsw-alias-interactive-bg-hover: rgba(229, 169, 82, 0.1);
+  --dsw-alias-state-business-primary: #e5a952;
+}
+
+/* -------- 3. 星夜石墨 (graphite-night) -------- */
+html body:not([data-ds-dark-theme])[${BODY_SKIN_ATTR}="graphite-night"] {
+  --dsw-alias-bg-base: #f5f7fb;
+  --dsw-alias-bg-layer-1: #ffffff;
+  --dsw-alias-bg-layer-2: #eaeef6;
+  --dsw-specific-sidebar-fill: #ebeff7;
+  --dsw-alias-label-primary: #141925;
+  --dsw-alias-label-secondary: #485368;
+  --dsw-alias-label-tertiary: #6a768e;
+  --dsw-alias-border-l2: rgba(20, 25, 37, 0.09);
+  --dsw-alias-border-l3: rgba(20, 25, 37, 0.13);
+  --dsw-alias-interactive-bg-hover: rgba(79, 109, 245, 0.08);
+  --dsw-alias-state-business-primary: #4f6df5;
+}
+html[data-platform="darwin"] body:not([data-ds-dark-theme])[${BODY_SKIN_ATTR}="graphite-night"] {
+  --dsw-specific-sidebar-tint: rgba(235, 239, 247, 0.62);
+}
+html body[data-ds-dark-theme][${BODY_SKIN_ATTR}="graphite-night"] {
+  --dsw-alias-bg-base: #13161d;
+  --dsw-alias-bg-layer-1: #191d27;
+  --dsw-alias-bg-layer-2: #202634;
+  --dsw-specific-sidebar-fill: #0f1218;
+  --dsw-alias-label-primary: #eef1f8;
+  --dsw-alias-label-secondary: #a6b0c4;
+  --dsw-alias-label-tertiary: #78849d;
+  --dsw-alias-border-l2: rgba(226, 232, 248, 0.11);
+  --dsw-alias-border-l3: rgba(226, 232, 248, 0.16);
+  --dsw-alias-interactive-bg-hover: rgba(110, 155, 255, 0.11);
+  --dsw-alias-state-business-primary: #6e9bff;
+}
+
+/* -------- 4. 远山松烟 (pine-mist) -------- */
+html body:not([data-ds-dark-theme])[${BODY_SKIN_ATTR}="pine-mist"] {
+  --dsw-alias-bg-base: #f4f7f6;
+  --dsw-alias-bg-layer-1: #fbfdfd;
+  --dsw-alias-bg-layer-2: #e7efed;
+  --dsw-specific-sidebar-fill: #e9f0ee;
+  --dsw-alias-label-primary: #182523;
+  --dsw-alias-label-secondary: #485e5a;
+  --dsw-alias-label-tertiary: #687f7b;
+  --dsw-alias-border-l2: rgba(24, 37, 35, 0.1);
+  --dsw-alias-border-l3: rgba(24, 37, 35, 0.14);
+  --dsw-alias-interactive-bg-hover: rgba(15, 118, 110, 0.08);
+  --dsw-alias-state-business-primary: #0f766e;
+}
+html[data-platform="darwin"] body:not([data-ds-dark-theme])[${BODY_SKIN_ATTR}="pine-mist"] {
+  --dsw-specific-sidebar-tint: rgba(232, 240, 238, 0.64);
+}
+html body[data-ds-dark-theme][${BODY_SKIN_ATTR}="pine-mist"] {
+  --dsw-alias-bg-base: #121a19;
+  --dsw-alias-bg-layer-1: #182221;
+  --dsw-alias-bg-layer-2: #202d2b;
+  --dsw-specific-sidebar-fill: #0e1514;
+  --dsw-alias-label-primary: #e4efed;
+  --dsw-alias-label-secondary: #9fb5b1;
+  --dsw-alias-label-tertiary: #738c88;
+  --dsw-alias-border-l2: rgba(210, 236, 232, 0.11);
+  --dsw-alias-border-l3: rgba(210, 236, 232, 0.16);
+  --dsw-alias-interactive-bg-hover: rgba(45, 212, 191, 0.1);
+  --dsw-alias-state-business-primary: #2dd4bf;
+}
 `;
     }
 
     function buildSettingsUiCss() {
       return `
-.dcl-row {
+.dcl-panel {
   display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 16px;
+  flex-direction: column;
+  gap: 12px;
   padding: 14px 0;
   border-bottom: 1px solid var(--dsw-alias-border-l2, rgba(127, 127, 127, 0.16));
+}
+.dcl-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
 }
 .dcl-meta {
   display: flex;
@@ -326,7 +794,7 @@ html body[${BODY_MODE_ATTR}="ultra"][${BODY_WIDE_ATTR}="1"] [data-phase] [class*
   color: var(--dsw-alias-label-primary, inherit);
   font-size: var(--dsw-font-s-14-font-size, 14px);
   line-height: var(--dsw-font-s-14-line-height, 22px);
-  font-weight: 500;
+  font-weight: 600;
 }
 .dcl-desc {
   color: var(--dsw-alias-label-secondary, rgba(127, 127, 127, 0.9));
@@ -338,13 +806,6 @@ html body[${BODY_MODE_ATTR}="ultra"][${BODY_WIDE_ATTR}="1"] [data-phase] [class*
   font-size: var(--dsw-font-xxs-12-font-size, 12px);
   line-height: var(--dsw-font-xxs-12-line-height, 18px);
 }
-.dcl-controls {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-end;
-  gap: 8px;
-  flex-shrink: 0;
-}
 .dcl-seg {
   display: inline-flex;
   align-items: center;
@@ -352,6 +813,7 @@ html body[${BODY_MODE_ATTR}="ultra"][${BODY_WIDE_ATTR}="1"] [data-phase] [class*
   border-radius: var(--dsw-radius-md, 8px);
   background: var(--dsw-alias-bg-layer-2, rgba(127, 127, 127, 0.12));
   gap: 2px;
+  flex-shrink: 0;
 }
 .dcl-seg-btn {
   border: none;
@@ -370,18 +832,64 @@ html body[${BODY_MODE_ATTR}="ultra"][${BODY_WIDE_ATTR}="1"] [data-phase] [class*
   font-weight: 500;
   box-shadow: 0 1px 2px rgba(0, 0, 0, 0.08);
 }
-.dcl-toggles {
+.dcl-skin-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(112px, 1fr));
+  gap: 8px;
+}
+.dcl-skin-card {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 5px;
+  padding: 8px 10px;
+  border-radius: 10px;
+  border: 1px solid var(--dsw-alias-border-l2, rgba(127, 127, 127, 0.2));
+  background: var(--dsw-alias-bg-layer-1, transparent);
+  color: var(--dsw-alias-label-primary, inherit);
+  text-align: left;
+  cursor: pointer;
+  transition: border-color 140ms ease, box-shadow 140ms ease, transform 140ms ease;
+}
+.dcl-skin-card:hover {
+  border-color: var(--dsw-alias-state-business-primary, #3b82f6);
+}
+.dcl-skin-card[data-active="1"] {
+  border-color: var(--dsw-alias-state-business-primary, #3b82f6);
+  box-shadow: 0 0 0 1.5px color-mix(in srgb, var(--dsw-alias-state-business-primary, #3b82f6) 35%, transparent);
+}
+.dcl-swatches {
   display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+.dcl-swatch {
+  width: 14px;
+  height: 14px;
+  border-radius: 999px;
+  border: 1px solid rgba(127, 127, 127, 0.3);
+}
+.dcl-skin-name {
+  font-size: 12.5px;
+  font-weight: 600;
+  line-height: 16px;
+}
+.dcl-skin-sub {
+  font-size: 11px;
+  line-height: 14px;
+  color: var(--dsw-alias-label-tertiary, rgba(127, 127, 127, 0.85));
+}
+.dcl-toggles {
+  display: flex;
   align-items: center;
   gap: 6px;
   flex-wrap: wrap;
-  justify-content: flex-end;
 }
 .dcl-chip {
   border: 1px solid var(--dsw-alias-border-l2, rgba(127, 127, 127, 0.22));
   background: transparent;
   color: var(--dsw-alias-label-secondary, inherit);
-  padding: 3px 9px;
+  padding: 4px 10px;
   border-radius: 999px;
   font-size: 12px;
   line-height: 16px;
@@ -390,7 +898,7 @@ html body[${BODY_MODE_ATTR}="ultra"][${BODY_WIDE_ATTR}="1"] [data-phase] [class*
 }
 .dcl-chip[data-on="1"] {
   border-color: var(--dsw-alias-state-business-primary, #3b82f6);
-  background: rgba(59, 130, 246, 0.12);
+  background: color-mix(in srgb, var(--dsw-alias-state-business-primary, #3b82f6) 13%, transparent);
   color: var(--dsw-alias-state-business-primary, #3b82f6);
   font-weight: 500;
 }
@@ -438,20 +946,28 @@ html body[${BODY_MODE_ATTR}="ultra"][${BODY_WIDE_ATTR}="1"] [data-phase] [class*
 
     function syncBodyAttributes(doc, prefs) {
       if (!doc || !doc.body) return;
+      const setOrRemove = (attr, value) => {
+        if (value) doc.body.setAttribute(attr, value);
+        else doc.body.removeAttribute(attr);
+      };
+
       if (prefs.mode === "off") {
         doc.body.removeAttribute(BODY_MODE_ATTR);
         doc.body.removeAttribute(BODY_NAV_ATTR);
         doc.body.removeAttribute(BODY_WIDE_ATTR);
-        return;
+      } else {
+        doc.body.setAttribute(BODY_MODE_ATTR, prefs.mode);
+        doc.body.setAttribute(BODY_NAV_ATTR, prefs.navIconStrip ? "1" : "0");
+        doc.body.setAttribute(BODY_WIDE_ATTR, prefs.widenMain ? "1" : "0");
       }
-      doc.body.setAttribute(BODY_MODE_ATTR, prefs.mode);
-      doc.body.setAttribute(BODY_NAV_ATTR, prefs.navIconStrip ? "1" : "0");
-      doc.body.setAttribute(BODY_WIDE_ATTR, prefs.widenMain ? "1" : "0");
+
+      setOrRemove(BODY_SKIN_ATTR, prefs.themeSkin === "native" ? "" : prefs.themeSkin);
+      setOrRemove(BODY_TREE_ATTR, prefs.sidebarTree ? "1" : "");
+      setOrRemove(BODY_EDITORIAL_ATTR, prefs.editorialRead ? "1" : "");
+      setOrRemove(BODY_COMPOSER_ATTR, prefs.floatingComposer ? "1" : "");
+      setOrRemove(BODY_ZEN_ATTR, prefs.zenMode ? "1" : "");
     }
 
-    /**
-     * 图标条模式下给导航按钮补全原生 title，悬停可清晰看到中文名称。
-     */
     function syncPanelButtonTitles(doc, enabled) {
       if (!doc || typeof doc.querySelectorAll !== "function") return;
       const buttons = doc.querySelectorAll('[class*="_panelList"] [class*="_panelRow"]');
@@ -472,11 +988,18 @@ html body[${BODY_MODE_ATTR}="ultra"][${BODY_WIDE_ATTR}="1"] [data-phase] [class*
 
     function loadStoredPrefs(fallbackConfig) {
       try {
-        const raw = window.localStorage.getItem(STORAGE_KEY);
-        if (raw) {
-          const parsed = JSON.parse(raw);
+        const rawV2 = window.localStorage.getItem(STORAGE_KEY);
+        if (rawV2) {
+          const parsed = JSON.parse(rawV2);
           if (parsed && typeof parsed === "object") {
-            return normalizePrefs(parsed);
+            return normalizePrefs({ ...fallbackConfig, ...parsed });
+          }
+        }
+        const rawV1 = window.localStorage.getItem(LEGACY_STORAGE_KEY);
+        if (rawV1) {
+          const parsed = JSON.parse(rawV1);
+          if (parsed && typeof parsed === "object") {
+            return normalizePrefs({ ...fallbackConfig, ...parsed });
           }
         }
       } catch {}
@@ -511,6 +1034,7 @@ html body[${BODY_MODE_ATTR}="ultra"][${BODY_WIDE_ATTR}="1"] [data-phase] [class*
         const listeners = new Set();
 
         ensureStyleTag(document, LAYOUT_STYLE_ID, buildLayoutCss());
+        ensureStyleTag(document, SKIN_STYLE_ID, buildThemeSkinsCss());
         ensureStyleTag(document, UI_STYLE_ID, buildSettingsUiCss());
 
         function showToast(text) {
@@ -527,6 +1051,22 @@ html body[${BODY_MODE_ATTR}="ultra"][${BODY_WIDE_ATTR}="1"] [data-phase] [class*
           toastTimer = setTimeout(() => {
             if (el) el.setAttribute("data-show", "0");
           }, 1800);
+        }
+
+        function ensureZenPill() {
+          if (!document.body) return null;
+          let pill = document.getElementById(ZEN_PILL_ID);
+          if (!pill) {
+            pill = document.createElement("button");
+            pill.id = ZEN_PILL_ID;
+            pill.type = "button";
+            pill.textContent = "退出禅意模式 (⌥⌘Z)";
+            pill.addEventListener("click", () => {
+              updatePrefs({ zenMode: false }, "已退出禅意专注模式");
+            });
+            document.body.appendChild(pill);
+          }
+          return pill;
         }
 
         function getSnapshot() {
@@ -547,6 +1087,7 @@ html body[${BODY_MODE_ATTR}="ultra"][${BODY_WIDE_ATTR}="1"] [data-phase] [class*
 
         function applyNow() {
           if (disposed) return;
+          ensureZenPill();
           syncBodyAttributes(document, prefs);
           syncPanelButtonTitles(document, prefs.mode !== "off" && prefs.navIconStrip);
         }
@@ -571,7 +1112,6 @@ html body[${BODY_MODE_ATTR}="ultra"][${BODY_WIDE_ATTR}="1"] [data-phase] [class*
           }
         }
 
-        // 快捷键：Option + Command + L 循环切换三档排版模式
         const onKeyDown = (event) => {
           if (disposed || !event) return;
           if (!event.metaKey || !event.altKey || event.ctrlKey || event.shiftKey) return;
@@ -581,12 +1121,18 @@ html body[${BODY_MODE_ATTR}="ultra"][${BODY_WIDE_ATTR}="1"] [data-phase] [class*
             event.preventDefault();
             const mode = nextMode(prefs.mode);
             updatePrefs({ mode }, `DSH 排版：${MODE_LABELS[mode]}`);
+          } else if (code === "KeyZ" || key === "z") {
+            event.preventDefault();
+            const nextZen = !prefs.zenMode;
+            updatePrefs(
+              { zenMode: nextZen },
+              nextZen ? "已进入禅意专注模式（⌥⌘Z 退出）" : "已退出禅意专注模式",
+            );
           }
         };
 
         document.addEventListener("keydown", onKeyDown, true);
 
-        // 监听左侧栏动态重绘，保持导航图标条的悬停提示同步
         let domObserver = null;
         if (typeof MutationObserver === "function" && document.body) {
           domObserver = new MutationObserver(() => {
@@ -597,7 +1143,7 @@ html body[${BODY_MODE_ATTR}="ultra"][${BODY_WIDE_ATTR}="1"] [data-phase] [class*
           domObserver.observe(document.body, { childList: true, subtree: true });
         }
 
-        // 在「设置 → 通用」注册原生风格配置行
+        // 在「设置 → 通用」注册可视化色卡美学控制台
         let disposeSettingsSlot = null;
         try {
           const ReactMod = require("react");
@@ -630,23 +1176,56 @@ html body[${BODY_MODE_ATTR}="ultra"][${BODY_WIDE_ATTR}="1"] [data-phase] [class*
               ];
               const isOff = snap.prefs.mode === "off";
 
+              const featureToggles = [
+                {
+                  key: "navIconStrip",
+                  label: "导航改图标条",
+                  disabled: isOff,
+                },
+                {
+                  key: "widenMain",
+                  label: "拓宽主对话区",
+                  disabled: isOff,
+                },
+                {
+                  key: "sidebarTree",
+                  label: "左栏树形分层",
+                  disabled: false,
+                },
+                {
+                  key: "editorialRead",
+                  label: "杂志级排版",
+                  disabled: false,
+                },
+                {
+                  key: "floatingComposer",
+                  label: "浮空毛玻璃输入框",
+                  disabled: false,
+                },
+                {
+                  key: "zenMode",
+                  label: "禅意专注模式",
+                  disabled: false,
+                },
+              ];
+
               return h(
                 "div",
-                { className: "dcl-row" },
+                { className: "dcl-panel" },
                 h(
                   "div",
-                  { className: "dcl-meta" },
-                  h("div", { className: "dcl-title" }, "高密度紧凑排版（左侧栏瘦身 / 主区拓宽）"),
+                  { className: "dcl-head" },
                   h(
                     "div",
-                    { className: "dcl-desc" },
-                    "压薄左上角标题与新会话按钮、收紧工作区行高、将导航入口改为紧凑图标条，并适度拓宽主对话区。快捷键：Option + Command + L",
+                    { className: "dcl-meta" },
+                    h("div", { className: "dcl-title" }, "DSH 美学与高密度排版控制台"),
+                    h(
+                      "div",
+                      { className: "dcl-desc" },
+                      "热切换无需重启 · 快捷键：⌥⌘L 切密度 / ⌥⌘Z 禅意专注",
+                    ),
+                    h("div", { className: "dcl-status" }, `当前：${snap.summary}`),
                   ),
-                  h("div", { className: "dcl-status" }, `当前状态：${snap.summary}`),
-                ),
-                h(
-                  "div",
-                  { className: "dcl-controls" },
                   h(
                     "div",
                     { className: "dcl-seg", role: "group", "aria-label": "排版密度" },
@@ -664,31 +1243,53 @@ html body[${BODY_MODE_ATTR}="ultra"][${BODY_WIDE_ATTR}="1"] [data-phase] [class*
                       ),
                     ),
                   ),
-                  h(
-                    "div",
-                    { className: "dcl-toggles" },
+                ),
+                h(
+                  "div",
+                  { className: "dcl-skin-grid", role: "radiogroup", "aria-label": "主题皮肤" },
+                  ...SKIN_CATALOG.map((skin) =>
                     h(
                       "button",
                       {
+                        key: skin.id,
                         type: "button",
-                        className: "dcl-chip",
-                        disabled: isOff,
-                        "data-on": snap.prefs.navIconStrip ? "1" : "0",
+                        className: "dcl-skin-card",
+                        "data-active": snap.prefs.themeSkin === skin.id ? "1" : "0",
                         onClick: () =>
-                          updatePrefs({ navIconStrip: !snap.prefs.navIconStrip }),
+                          updatePrefs({ themeSkin: skin.id }, `已切换皮肤：${skin.label}`),
                       },
-                      snap.prefs.navIconStrip ? "✓ 导航改图标条" : "导航改图标条",
+                      h(
+                        "span",
+                        { className: "dcl-swatches", "aria-hidden": "true" },
+                        ...skin.swatches.map((hex, i) =>
+                          h("span", {
+                            key: `${skin.id}-${i}`,
+                            className: "dcl-swatch",
+                            style: { backgroundColor: hex },
+                          }),
+                        ),
+                      ),
+                      h("span", { className: "dcl-skin-name" }, skin.label),
+                      h("span", { className: "dcl-skin-sub" }, skin.desc),
                     ),
+                  ),
+                ),
+                h(
+                  "div",
+                  { className: "dcl-toggles" },
+                  ...featureToggles.map((item) =>
                     h(
                       "button",
                       {
+                        key: item.key,
                         type: "button",
                         className: "dcl-chip",
-                        disabled: isOff,
-                        "data-on": snap.prefs.widenMain ? "1" : "0",
-                        onClick: () => updatePrefs({ widenMain: !snap.prefs.widenMain }),
+                        disabled: item.disabled,
+                        "data-on": snap.prefs[item.key] ? "1" : "0",
+                        onClick: () =>
+                          updatePrefs({ [item.key]: !snap.prefs[item.key] }),
                       },
-                      snap.prefs.widenMain ? "✓ 拓宽主对话区" : "拓宽主对话区",
+                      snap.prefs[item.key] ? `✓ ${item.label}` : item.label,
                     ),
                   ),
                 ),
@@ -725,12 +1326,23 @@ html body[${BODY_MODE_ATTR}="ultra"][${BODY_WIDE_ATTR}="1"] [data-phase] [class*
             else disposeSettingsSlot?.dispose?.();
           } catch {}
           syncPanelButtonTitles(document, false);
-          document.body?.removeAttribute(BODY_MODE_ATTR);
-          document.body?.removeAttribute(BODY_NAV_ATTR);
-          document.body?.removeAttribute(BODY_WIDE_ATTR);
+          for (const attr of [
+            BODY_MODE_ATTR,
+            BODY_NAV_ATTR,
+            BODY_WIDE_ATTR,
+            BODY_SKIN_ATTR,
+            BODY_TREE_ATTR,
+            BODY_EDITORIAL_ATTR,
+            BODY_COMPOSER_ATTR,
+            BODY_ZEN_ATTR,
+          ]) {
+            document.body?.removeAttribute(attr);
+          }
           document.getElementById(LAYOUT_STYLE_ID)?.remove();
+          document.getElementById(SKIN_STYLE_ID)?.remove();
           document.getElementById(UI_STYLE_ID)?.remove();
           document.getElementById(TOAST_ID)?.remove();
+          document.getElementById(ZEN_PILL_ID)?.remove();
           listeners.clear();
         };
 
@@ -748,10 +1360,12 @@ html body[${BODY_MODE_ATTR}="ultra"][${BODY_WIDE_ATTR}="1"] [data-phase] [class*
     exports.name = name;
     exports.inject = inject;
     exports.apply = apply;
+    exports.SKIN_CATALOG = SKIN_CATALOG;
     exports.normalizePrefs = normalizePrefs;
     exports.nextMode = nextMode;
     exports.describeStatus = describeStatus;
     exports.buildLayoutCss = buildLayoutCss;
+    exports.buildThemeSkinsCss = buildThemeSkinsCss;
     exports.syncBodyAttributes = syncBodyAttributes;
     exports.syncPanelButtonTitles = syncPanelButtonTitles;
     return module.exports;
