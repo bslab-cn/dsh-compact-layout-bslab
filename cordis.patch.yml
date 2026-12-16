@@ -5,7 +5,7 @@
       config:
         enabled: true
         mode: "compact"
-        navIconStrip: true
+        navIconStrip: false
         widenMain: true
         themeSkin: "glass-white"
         sidebarTree: true

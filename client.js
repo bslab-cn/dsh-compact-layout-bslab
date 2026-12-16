@@ -72,7 +72,7 @@ window.__ModuleLoader__.load({
 
     const DEFAULT_PREFS = Object.freeze({
       mode: "compact",
-      navIconStrip: true,
+      navIconStrip: false,
       widenMain: true,
       themeSkin: "glass-white",
       sidebarTree: true,
