@@ -24,6 +24,7 @@ window.__ModuleLoader__.load({
     const BODY_EDITORIAL_ATTR = "data-dsh-compact-editorial";
     const BODY_COMPOSER_ATTR = "data-dsh-compact-composer";
     const BODY_ZEN_ATTR = "data-dsh-compact-zen";
+    const BODY_MINIMAL_ATTR = "data-dsh-compact-minimal";
 
     const VALID_MODES = Object.freeze(["compact", "ultra", "off"]);
     const MODE_LABELS = Object.freeze({
@@ -79,6 +80,7 @@ window.__ModuleLoader__.load({
       editorialRead: true,
       floatingComposer: true,
       zenMode: false,
+      minimalChrome: true,
     });
 
     function normalizePrefs(raw = {}) {
@@ -97,6 +99,7 @@ window.__ModuleLoader__.load({
         editorialRead: boolOr(raw?.editorialRead, DEFAULT_PREFS.editorialRead),
         floatingComposer: boolOr(raw?.floatingComposer, DEFAULT_PREFS.floatingComposer),
         zenMode: boolOr(raw?.zenMode, DEFAULT_PREFS.zenMode),
+        minimalChrome: boolOr(raw?.minimalChrome, DEFAULT_PREFS.minimalChrome),
       };
     }
 
@@ -628,6 +631,156 @@ html body[${BODY_ZEN_ATTR}="1"] #${ZEN_PILL_ID} {
   display: inline-flex;
 }
 
+/* ================= F. 第 6 轮：全界面极简降噪收敛 + 统一输入框工具箱 ================= */
+/* 1. 会话顶栏右侧：统一 28px 幽灵图标节奏 + 轻度降噪，悬停才点亮 */
+html body[${BODY_MINIMAL_ATTR}="1"] [data-phase] > [class*="_header"] button {
+  border-radius: 8px;
+  transition: opacity 140ms ease, background-color 140ms ease, color 140ms ease, border-color 140ms ease;
+}
+
+html body[${BODY_MINIMAL_ATTR}="1"] [data-phase] > [class*="_header"] [class*="_actions"] > *,
+html body[${BODY_MINIMAL_ATTR}="1"] [data-phase] > [class*="_header"] [class*="_right"] > * {
+  opacity: 0.78;
+  transition: opacity 150ms ease;
+}
+
+html body[${BODY_MINIMAL_ATTR}="1"] [data-phase] > [class*="_header"] [class*="_actions"] > *:hover,
+html body[${BODY_MINIMAL_ATTR}="1"] [data-phase] > [class*="_header"] [class*="_right"] > *:hover {
+  opacity: 1;
+}
+
+/* AGY 顶栏状态胶囊：收敛为极简 24px 微胶囊，去重框、稳留白 */
+html body[${BODY_MINIMAL_ATTR}="1"] .agy-session-status-btn {
+  height: 24px !important;
+  min-height: 24px !important;
+  padding: 0 8px !important;
+  gap: 5px !important;
+  border-radius: 999px !important;
+  font-size: 11.5px !important;
+  border-color: var(--dsw-alias-border-l3, rgba(127, 127, 127, 0.16)) !important;
+  background: color-mix(in srgb, var(--dsw-alias-bg-layer-2, rgba(127, 127, 127, 0.08)) 72%, transparent) !important;
+}
+
+html body[${BODY_MINIMAL_ATTR}="1"] .agy-session-status-btn:hover {
+  background: var(--dsw-alias-interactive-bg-hover, rgba(127, 127, 127, 0.14)) !important;
+}
+
+/* 2. 输入框右下角：零卸载收纳散装插件工具（dsh-screenshot / dsh-finder-reveal），统一由工具箱触发 */
+html body[${BODY_MINIMAL_ATTR}="1"] .dsh-ss-wrap,
+html body[${BODY_MINIMAL_ATTR}="1"] .dfr-dock {
+  position: absolute !important;
+  width: 0 !important;
+  height: 0 !important;
+  min-width: 0 !important;
+  max-width: 0 !important;
+  overflow: hidden !important;
+  opacity: 0 !important;
+  pointer-events: none !important;
+  margin: 0 !important;
+  padding: 0 !important;
+  border: 0 !important;
+}
+
+/* 输入框工具箱触发按钮与毛玻璃弹出菜单 */
+.dcl-tools-wrap {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+}
+
+.dcl-tools-trigger {
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--dsw-alias-label-secondary, currentColor);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  opacity: 0.72;
+  transition: opacity 140ms ease, background-color 140ms ease, color 140ms ease;
+}
+
+.dcl-tools-trigger:hover,
+.dcl-tools-trigger[aria-expanded="true"] {
+  opacity: 1;
+  background: var(--dsw-alias-interactive-bg-hover, rgba(127, 127, 127, 0.12));
+  color: var(--dsw-alias-label-primary, currentColor);
+}
+
+.dcl-tools-popover {
+  position: absolute;
+  right: 0;
+  bottom: calc(100% + 8px);
+  min-width: 196px;
+  max-width: 248px;
+  padding: 6px;
+  border-radius: 12px;
+  border: 0.5px solid var(--dsw-alias-border-l2, rgba(127, 127, 127, 0.22));
+  background: color-mix(in srgb, var(--dsw-alias-bg-layer-1, #ffffff) 92%, transparent);
+  backdrop-filter: blur(18px);
+  -webkit-backdrop-filter: blur(18px);
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.14), 0 2px 6px rgba(0, 0, 0, 0.06);
+  z-index: 9999;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.dcl-tools-group {
+  padding: 4px 8px 2px;
+  font-size: 10.5px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  color: var(--dsw-alias-label-tertiary, #8a8f98);
+}
+
+.dcl-tools-item {
+  width: 100%;
+  border: 0;
+  border-radius: 8px;
+  padding: 7px 10px;
+  background: transparent;
+  color: var(--dsw-alias-label-primary, inherit);
+  font-size: 12.5px;
+  line-height: 16px;
+  text-align: left;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  cursor: pointer;
+  transition: background-color 120ms ease;
+}
+
+.dcl-tools-item:hover {
+  background: var(--dsw-alias-interactive-bg-hover, rgba(127, 127, 127, 0.12));
+}
+
+.dcl-tools-kbd {
+  font-size: 10.5px;
+  color: var(--dsw-alias-label-tertiary, #8a8f98);
+  font-variant-numeric: tabular-nums;
+}
+
+/* 3. 右侧栏灵动页签：页签 >= 3 个时，非激活页签默认只留图标，激活页签展开完整文字 */
+html body[${BODY_MINIMAL_ATTR}="1"] [class*="_right"] [role="tablist"]:has([role="tab"]:nth-of-type(3)) [role="tab"][aria-selected="false"] {
+  padding-inline: 8px;
+  opacity: 0.68;
+  transition: opacity 140ms ease, padding 140ms ease;
+}
+
+html body[${BODY_MINIMAL_ATTR}="1"] [class*="_right"] [role="tablist"]:has([role="tab"]:nth-of-type(3)) [role="tab"][aria-selected="false"]:hover {
+  opacity: 1;
+}
+
+html body[${BODY_MINIMAL_ATTR}="1"] [class*="_right"] [role="tablist"]:has([role="tab"]:nth-of-type(3)) [role="tab"][aria-selected="false"]:has(svg) span {
+  display: none;
+}
+
 @media (prefers-reduced-motion: reduce) {
   html body [${BODY_TREE_ATTR}],
   html body [${BODY_COMPOSER_ATTR}] [class*="_card"] {
@@ -966,6 +1119,55 @@ html body[data-ds-dark-theme][${BODY_SKIN_ATTR}="pine-mist"] {
       setOrRemove(BODY_EDITORIAL_ATTR, prefs.editorialRead ? "1" : "");
       setOrRemove(BODY_COMPOSER_ATTR, prefs.floatingComposer ? "1" : "");
       setOrRemove(BODY_ZEN_ATTR, prefs.zenMode ? "1" : "");
+      setOrRemove(BODY_MINIMAL_ATTR, prefs.minimalChrome ? "1" : "");
+    }
+
+    /**
+     * 采集输入框右下角被极简收纳的第三方/自研插件按钮，统一映射为工具箱菜单项。
+     */
+    function collectComposerToolItems(doc) {
+      if (!doc || typeof doc.querySelector !== "function") return [];
+      const items = [];
+
+      const ssBtn = doc.querySelector(".dsh-ss-wrap .dsh-ss-btn");
+      if (ssBtn) {
+        items.push({
+          id: "screenshot-capture",
+          group: "截图与取图",
+          label: "一键框选截图",
+          kbd: "⌥A",
+          title: ssBtn.getAttribute?.("title") || "一键框选截图",
+          trigger: () => ssBtn.click?.(),
+        });
+      }
+      const ssCaret = doc.querySelector(".dsh-ss-wrap .dsh-ss-caret");
+      if (ssCaret) {
+        items.push({
+          id: "screenshot-options",
+          group: "截图与取图",
+          label: "截图历史与选项",
+          title: ssCaret.getAttribute?.("title") || "截图选项",
+          trigger: () => ssCaret.click?.(),
+        });
+      }
+
+      const dockBtns = doc.querySelectorAll?.(".dfr-dock .dfr-dock-group > button") || [];
+      let dockIdx = 0;
+      for (const btn of dockBtns) {
+        const cls = String(btn?.className || "");
+        if (cls.includes("dfr-pill--toggle")) continue;
+        const label = String(btn?.textContent || "").trim();
+        if (!label) continue;
+        items.push({
+          id: `dock-${dockIdx++}`,
+          group: "快捷指令与工具",
+          label,
+          title: btn.getAttribute?.("title") || label,
+          trigger: () => btn.click?.(),
+        });
+      }
+
+      return items;
     }
 
     function syncPanelButtonTitles(doc, enabled) {
@@ -1143,13 +1345,15 @@ html body[data-ds-dark-theme][${BODY_SKIN_ATTR}="pine-mist"] {
           domObserver.observe(document.body, { childList: true, subtree: true });
         }
 
-        // 在「设置 → 通用」注册可视化色卡美学控制台
+        // 在「设置 → 通用」注册可视化色卡美学控制台 & 输入框统一工具箱菜单
         let disposeSettingsSlot = null;
+        let disposeToolsSlot = null;
         try {
           const ReactMod = require("react");
           const h = ReactMod?.createElement;
           const useState = ReactMod?.useState;
           const useEffect = ReactMod?.useEffect;
+          const useRef = ReactMod?.useRef;
           if (
             typeof h === "function" &&
             typeof useState === "function" &&
@@ -1158,6 +1362,124 @@ html body[data-ds-dark-theme][${BODY_SKIN_ATTR}="pine-mist"] {
             typeof ctx.slots.inject === "function" &&
             typeof ctx.slots.register === "function"
           ) {
+            function ComposerToolsMenu() {
+              const [snap, setSnap] = useState(() => getSnapshot());
+              const [open, setOpen] = useState(false);
+              const [items, setItems] = useState(() => []);
+              const wrapRef = typeof useRef === "function" ? useRef(null) : { current: null };
+
+              useEffect(() => {
+                const sub = (next) => setSnap(next);
+                listeners.add(sub);
+                setSnap(getSnapshot());
+                return () => {
+                  listeners.delete(sub);
+                };
+              }, []);
+
+              useEffect(() => {
+                if (!open) return;
+                setItems(collectComposerToolItems(document));
+                const onDocClick = (e) => {
+                  if (wrapRef.current && wrapRef.current.contains && !wrapRef.current.contains(e.target)) {
+                    setOpen(false);
+                  }
+                };
+                const onKey = (e) => {
+                  if (e?.key === "Escape") setOpen(false);
+                };
+                document.addEventListener("mousedown", onDocClick, true);
+                document.addEventListener("keydown", onKey, true);
+                return () => {
+                  document.removeEventListener("mousedown", onDocClick, true);
+                  document.removeEventListener("keydown", onKey, true);
+                };
+              }, [open]);
+
+              if (!snap.prefs.minimalChrome) return null;
+
+              const grouped = [];
+              let lastGroup = null;
+              for (const item of items) {
+                if (item.group !== lastGroup) {
+                  lastGroup = item.group;
+                  grouped.push(h("div", { key: `g-${item.group}`, className: "dcl-tools-group" }, item.group));
+                }
+                grouped.push(
+                  h(
+                    "button",
+                    {
+                      key: item.id,
+                      type: "button",
+                      className: "dcl-tools-item",
+                      title: item.title,
+                      onClick: () => {
+                        setOpen(false);
+                        try {
+                          item.trigger();
+                        } catch {}
+                      },
+                    },
+                    h("span", null, item.label),
+                    item.kbd ? h("span", { className: "dcl-tools-kbd" }, item.kbd) : null,
+                  ),
+                );
+              }
+
+              return h(
+                "div",
+                { className: "dcl-tools-wrap", ref: wrapRef },
+                h(
+                  "button",
+                  {
+                    type: "button",
+                    className: "dcl-tools-trigger",
+                    title: "快捷工具箱（截图 / 快捷指令 / 实时进度）",
+                    "aria-label": "快捷工具箱",
+                    "aria-expanded": open ? "true" : "false",
+                    onClick: () => setOpen((v) => !v),
+                  },
+                  h(
+                    "svg",
+                    {
+                      width: 16,
+                      height: 16,
+                      viewBox: "0 0 16 16",
+                      fill: "none",
+                      stroke: "currentColor",
+                      strokeWidth: 1.5,
+                      strokeLinecap: "round",
+                      strokeLinejoin: "round",
+                      "aria-hidden": "true",
+                    },
+                    h("rect", { x: 2.2, y: 2.2, width: 4.6, height: 4.6, rx: 1.2 }),
+                    h("rect", { x: 9.2, y: 2.2, width: 4.6, height: 4.6, rx: 1.2 }),
+                    h("rect", { x: 2.2, y: 9.2, width: 4.6, height: 4.6, rx: 1.2 }),
+                    h("rect", { x: 9.2, y: 9.2, width: 4.6, height: 4.6, rx: 1.2 }),
+                  ),
+                ),
+                open
+                  ? h(
+                      "div",
+                      { className: "dcl-tools-popover", role: "menu" },
+                      grouped.length > 0
+                        ? grouped
+                        : h("div", { className: "dcl-tools-group" }, "当前暂无可收纳工具"),
+                    )
+                  : null,
+              );
+            }
+
+            disposeToolsSlot = ctx.slots.inject("conversation.input.right", () =>
+              ctx.slots.register(
+                {
+                  name: "conversation.input.right",
+                  id: "dsh-compact-tools-menu",
+                  order: 35,
+                },
+                ComposerToolsMenu,
+              ),
+            );
             function CompactLayoutSettingsRow() {
               const [snap, setSnap] = useState(() => getSnapshot());
               useEffect(() => {
@@ -1205,6 +1527,11 @@ html body[data-ds-dark-theme][${BODY_SKIN_ATTR}="pine-mist"] {
                 {
                   key: "zenMode",
                   label: "禅意专注模式",
+                  disabled: false,
+                },
+                {
+                  key: "minimalChrome",
+                  label: "极简降噪收纳",
                   disabled: false,
                 },
               ];
@@ -1325,6 +1652,10 @@ html body[data-ds-dark-theme][${BODY_SKIN_ATTR}="pine-mist"] {
             if (typeof disposeSettingsSlot === "function") disposeSettingsSlot();
             else disposeSettingsSlot?.dispose?.();
           } catch {}
+          try {
+            if (typeof disposeToolsSlot === "function") disposeToolsSlot();
+            else disposeToolsSlot?.dispose?.();
+          } catch {}
           syncPanelButtonTitles(document, false);
           for (const attr of [
             BODY_MODE_ATTR,
@@ -1335,6 +1666,7 @@ html body[data-ds-dark-theme][${BODY_SKIN_ATTR}="pine-mist"] {
             BODY_EDITORIAL_ATTR,
             BODY_COMPOSER_ATTR,
             BODY_ZEN_ATTR,
+            BODY_MINIMAL_ATTR,
           ]) {
             document.body?.removeAttribute(attr);
           }
@@ -1368,6 +1700,7 @@ html body[data-ds-dark-theme][${BODY_SKIN_ATTR}="pine-mist"] {
     exports.buildThemeSkinsCss = buildThemeSkinsCss;
     exports.syncBodyAttributes = syncBodyAttributes;
     exports.syncPanelButtonTitles = syncPanelButtonTitles;
+    exports.collectComposerToolItems = collectComposerToolItems;
     return module.exports;
   },
 });

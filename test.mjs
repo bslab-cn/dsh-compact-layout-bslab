@@ -84,13 +84,14 @@ test("客户端偏好标准化、色卡清单与三档密度循环", () => {
     { ...mod.normalizePrefs({ mode: "bad", themeSkin: "bad", zenMode: "nope" }) },
     {
       mode: "compact",
-      navIconStrip: true,
+      navIconStrip: false,
       widenMain: true,
       themeSkin: "glass-white",
       sidebarTree: true,
       editorialRead: true,
       floatingComposer: true,
       zenMode: false,
+      minimalChrome: true,
     },
   );
   assert.equal(mod.nextMode("compact"), "ultra");
@@ -122,7 +123,48 @@ test("布局与美学 CSS 覆盖五轮全部特性，保护折叠态且绝不使
   assert.match(css, /\[class\*="_userRow"\]/, "应包含第2轮用户气泡锚点");
   assert.match(css, /\[class\*="_card"\]:focus-within/, "应包含第4轮浮空输入框聚焦光晕");
   assert.match(css, /data-dsh-compact-zen="1"/, "应包含第4轮禅意专注模式");
+  assert.match(css, /data-dsh-compact-minimal="1"/, "应包含第6轮极简降噪收纳模式");
+  assert.match(css, /\.dcl-tools-popover/, "应包含统一输入框工具箱样式");
   assert.match(css, /--dsh-chat-user-width/, "应尊重原生宽度拖拽手柄");
+});
+
+test("极简降噪收纳：统一采集截图与快捷指令按钮并转发点击", () => {
+  const mod = loadClientExports();
+  const clicked = [];
+  const makeBtn = (id, label, cls = "dfr-pill", title = label) => ({
+    className: cls,
+    textContent: label,
+    getAttribute: (k) => (k === "title" ? title : null),
+    click: () => clicked.push(id),
+  });
+  const ssBtn = makeBtn("ss-cap", "", "dsh-ss-btn", "微信式一键截图（Option + A）");
+  const ssCaret = makeBtn("ss-opt", "", "dsh-ss-caret", "截图选项");
+  const dockCompact = makeBtn("dock-compact", "压缩上下文");
+  const dockRadar = makeBtn("dock-radar", "实时进度");
+  const dockToggle = makeBtn("dock-toggle", "▾", "dfr-pill dfr-pill--toggle");
+
+  const fakeDoc = {
+    querySelector: (sel) => {
+      if (sel === ".dsh-ss-wrap .dsh-ss-btn") return ssBtn;
+      if (sel === ".dsh-ss-wrap .dsh-ss-caret") return ssCaret;
+      return null;
+    },
+    querySelectorAll: (sel) => {
+      if (sel === ".dfr-dock .dfr-dock-group > button") {
+        return [dockCompact, dockRadar, dockToggle];
+      }
+      return [];
+    },
+  };
+
+  const items = mod.collectComposerToolItems(fakeDoc);
+  assert.deepEqual(
+    [...items.map((x) => x.label)],
+    ["一键框选截图", "截图历史与选项", "压缩上下文", "实时进度"],
+  );
+  items[0].trigger();
+  items[2].trigger();
+  assert.deepEqual(clicked, ["ss-cap", "dock-compact"]);
 });
 
 test("4 套高定主题皮肤全部内置浅色/深色双态护栏，绝不反色穿帮", () => {
