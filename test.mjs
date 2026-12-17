@@ -91,7 +91,7 @@ test("客户端偏好标准化、色卡清单与三档密度循环", () => {
       editorialRead: true,
       floatingComposer: true,
       zenMode: false,
-      minimalChrome: true,
+      minimalChrome: false,
     },
   );
   assert.equal(mod.nextMode("compact"), "ultra");

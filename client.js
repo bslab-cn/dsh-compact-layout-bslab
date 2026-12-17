@@ -80,7 +80,7 @@ window.__ModuleLoader__.load({
       editorialRead: true,
       floatingComposer: true,
       zenMode: false,
-      minimalChrome: true,
+      minimalChrome: false,
     });
 
     function normalizePrefs(raw = {}) {
