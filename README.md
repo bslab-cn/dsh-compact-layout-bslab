@@ -1,6 +1,8 @@
-# DSH 美学与高密度紧凑排版引擎（`dsh-compact-layout` v0.2.0）
+# DSH 美学与高密度紧凑排版引擎（`dsh-compact-layout-bslab` v0.2.0）
 
-为 DeepSeek Harness（DSH）桌面端打造的全版面空间利用率与高定美学引擎，零侵入、不改动原安装包、支持零重启实时热切换，与 `dsh-ui-scale` 完全兼容。
+> **简体中文** | [English](./README.en.md)
+
+为 DeepSeek Harness（DSH）桌面端打造的全版面空间利用率与高定美学引擎，零侵入、不改动原安装包、支持零重启实时热切换，与 `dsh-ui-zoom-bslab` 完全兼容。
 
 ## 五大核心能力
 

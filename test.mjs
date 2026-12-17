@@ -44,7 +44,7 @@ function loadClientExports() {
 }
 
 test("服务端配置标准化：支持全部 v0.2 美学参数与非法值回落", () => {
-  assert.equal(serverName, "dsh-compact-layout");
+  assert.equal(serverName, "dsh-compact-layout-bslab");
   assert.equal(VALID_SKINS.length, 5);
   assert.deepEqual(normalizeCompactLayoutConfig({}), {
     enabled: true,
@@ -75,7 +75,7 @@ test("服务端配置标准化：支持全部 v0.2 美学参数与非法值回�
 
 test("客户端偏好标准化、色卡清单与三档密度循环", () => {
   const mod = loadClientExports();
-  assert.equal(mod.name, "dsh-compact-layout");
+  assert.equal(mod.name, "dsh-compact-layout-bslab");
   assert.equal(mod.SKIN_CATALOG.length, 5);
   for (const skin of mod.SKIN_CATALOG) {
     assert.equal(skin.swatches.length, 3, `${skin.id} 必须提供 3 枚预览色块`);

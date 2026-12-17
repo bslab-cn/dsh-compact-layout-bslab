@@ -1,11 +1,11 @@
 window.__ModuleLoader__.load({
-  id: "dsh-compact-layout",
+  id: "dsh-compact-layout-bslab",
   factory: (require) => {
     var module = { exports: {} };
     var exports = module.exports;
     Object.defineProperty(exports, Symbol.toStringTag, { value: "Module" });
 
-    const name = "dsh-compact-layout";
+    const name = "dsh-compact-layout-bslab";
     const inject = ["slots"];
 
     const STORAGE_KEY = "dsh_compact_layout_prefs_v2";

@@ -1,7 +1,7 @@
-# dsh-compact-layout v0.2 bundle patch
+# dsh-compact-layout-bslab v0.2 bundle patch
 - insert:
     - id: compact-layout
-      name: "dsh-compact-layout"
+      name: "dsh-compact-layout-bslab"
       config:
         enabled: true
         mode: "compact"

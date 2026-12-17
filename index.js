@@ -1,4 +1,4 @@
-export const name = "dsh-compact-layout";
+export const name = "dsh-compact-layout-bslab";
 export const inject = [];
 
 export const VALID_MODES = Object.freeze(["compact", "ultra", "off"]);

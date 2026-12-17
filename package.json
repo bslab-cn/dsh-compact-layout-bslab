@@ -1,7 +1,28 @@
 {
-  "name": "dsh-compact-layout",
+  "name": "dsh-compact-layout-bslab",
   "version": "0.2.0",
-  "description": "DeepSeek Harness (DSH) 美学与高密度紧凑排版引擎 v0.2：左栏瘦身与树形分层、杂志级正文排版、4套高定主题皮肤（带可视化色卡与昼夜护栏）、浮空毛玻璃输入框与一键禅意专注模式。",
+  "description": "DeepSeek Harness (DSH) 美学与高密度紧凑排版引擎 v0.2：左栏瘦身与树形分层、杂志级正文排版、4套高定主题皮肤（带可视化色卡与昼夜护栏）、浮空毛玻璃输入框、极简降噪收敛模式与一键禅意专注模式。",
+  "author": "BSLab <https://bslab.cn>",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/bslab-cn/dsh-compact-layout-bslab.git"
+  },
+  "homepage": "https://bslab.cn",
+  "bugs": {
+    "url": "https://github.com/bslab-cn/dsh-compact-layout-bslab/issues"
+  },
+  "keywords": [
+    "dsh",
+    "dsh-plugin",
+    "deepseek-harness",
+    "compact",
+    "layout",
+    "theme",
+    "zen-mode",
+    "typography",
+    "ui",
+    "bslab"
+  ],
   "type": "module",
   "license": "MIT",
   "main": "./index.js",
@@ -18,7 +39,9 @@
     "index.js",
     "client.js",
     "cordis.patch.yml",
-    "README.md"
+    "README.md",
+    "README.en.md",
+    "LICENSE"
   ],
   "engines": {
     "dsh": ">=0.2.2-rc.5"
