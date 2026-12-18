@@ -638,14 +638,12 @@ html body[${BODY_MINIMAL_ATTR}="1"] [data-phase] > [class*="_header"] button {
   transition: opacity 140ms ease, background-color 140ms ease, color 140ms ease, border-color 140ms ease;
 }
 
-html body[${BODY_MINIMAL_ATTR}="1"] [data-phase] > [class*="_header"] [class*="_actions"] > *,
-html body[${BODY_MINIMAL_ATTR}="1"] [data-phase] > [class*="_header"] [class*="_right"] > * {
+html body[${BODY_MINIMAL_ATTR}="1"] [data-phase] > [class*="_header"] [class*="_actions"] > * {
   opacity: 0.78;
   transition: opacity 150ms ease;
 }
 
-html body[${BODY_MINIMAL_ATTR}="1"] [data-phase] > [class*="_header"] [class*="_actions"] > *:hover,
-html body[${BODY_MINIMAL_ATTR}="1"] [data-phase] > [class*="_header"] [class*="_right"] > *:hover {
+html body[${BODY_MINIMAL_ATTR}="1"] [data-phase] > [class*="_header"] [class*="_actions"] > *:hover {
   opacity: 1;
 }
 
@@ -767,17 +765,17 @@ html body[${BODY_MINIMAL_ATTR}="1"] .dfr-dock {
 }
 
 /* 3. 右侧栏灵动页签：页签 >= 3 个时，非激活页签默认只留图标，激活页签展开完整文字 */
-html body[${BODY_MINIMAL_ATTR}="1"] [class*="_right"] [role="tablist"]:has([role="tab"]:nth-of-type(3)) [role="tab"][aria-selected="false"] {
+html body[${BODY_MINIMAL_ATTR}="1"] [class*="_rightbarCol"] [role="tablist"]:has([role="tab"]:nth-of-type(3)) [role="tab"][aria-selected="false"] {
   padding-inline: 8px;
   opacity: 0.68;
   transition: opacity 140ms ease, padding 140ms ease;
 }
 
-html body[${BODY_MINIMAL_ATTR}="1"] [class*="_right"] [role="tablist"]:has([role="tab"]:nth-of-type(3)) [role="tab"][aria-selected="false"]:hover {
+html body[${BODY_MINIMAL_ATTR}="1"] [class*="_rightbarCol"] [role="tablist"]:has([role="tab"]:nth-of-type(3)) [role="tab"][aria-selected="false"]:hover {
   opacity: 1;
 }
 
-html body[${BODY_MINIMAL_ATTR}="1"] [class*="_right"] [role="tablist"]:has([role="tab"]:nth-of-type(3)) [role="tab"][aria-selected="false"]:has(svg) span {
+html body[${BODY_MINIMAL_ATTR}="1"] [class*="_rightbarCol"] [role="tablist"]:has([role="tab"]:nth-of-type(3)) [role="tab"][aria-selected="false"]:has(svg) span {
   display: none;
 }
 
