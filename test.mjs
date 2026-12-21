@@ -237,3 +237,77 @@ test("DOM 属性同步、皮肤切换、禅意开关与全量清理", () => {
   });
   assert.equal(attrs.size, 0, "全关后 body 不应残留任何属性");
 });
+
+test("引用块右上角一键复制：去重注入、跳过嵌套、纯净提取与卸载清理", () => {
+  const mod = loadClientExports();
+
+  function makeBq(text, nested = false) {
+    const attrs = new Map();
+    const children = [];
+    const node = {
+      textContent: text,
+      parentElement: nested ? { closest: (sel) => (sel === "blockquote" ? {} : null) } : null,
+      getAttribute: (k) => (attrs.has(k) ? attrs.get(k) : null),
+      setAttribute: (k, v) => attrs.set(k, String(v)),
+      removeAttribute: (k) => attrs.delete(k),
+      querySelector: (sel) =>
+        sel === ":scope > .dcl-bq-copy-btn"
+          ? children.find((c) => c.className === "dcl-bq-copy-btn") || null
+          : null,
+      appendChild: (c) => {
+        children.push(c);
+        c.remove = () => {
+          const i = children.indexOf(c);
+          if (i >= 0) children.splice(i, 1);
+        };
+      },
+      cloneNode: () => ({
+        textContent: text,
+        querySelectorAll: () => [],
+      }),
+      _children: children,
+      _attrs: attrs,
+    };
+    return node;
+  }
+
+  const topBq = makeBq("  第一行\r\n\r\n\r\n第二行  ", false);
+  const nestedBq = makeBq("嵌套引用", true);
+  const createdBtns = [];
+  const fakeDoc = {
+    querySelectorAll: (sel) => {
+      if (sel === '[class*="_body"] blockquote') return [topBq, nestedBq];
+      if (sel === ".dcl-bq-copy-btn") return [...createdBtns];
+      if (sel === 'blockquote[data-dcl-copy-host="1"]') {
+        return topBq.getAttribute("data-dcl-copy-host") === "1" ? [topBq] : [];
+      }
+      return [];
+    },
+    createElement: (tag) => {
+      const btnAttrs = new Map();
+      const btn = {
+        tagName: tag.toUpperCase(),
+        className: "",
+        innerHTML: "",
+        setAttribute: (k, v) => btnAttrs.set(k, String(v)),
+        getAttribute: (k) => btnAttrs.get(k) || null,
+        removeAttribute: (k) => btnAttrs.delete(k),
+        addEventListener: () => {},
+        remove: () => {},
+      };
+      createdBtns.push(btn);
+      return btn;
+    },
+  };
+
+  assert.equal(mod.syncBlockquoteCopyButtons(fakeDoc), 1, "应仅给顶层引用块注入 1 个复制按钮");
+  assert.equal(topBq.getAttribute("data-dcl-copy-host"), "1");
+  assert.equal(topBq._children.length, 1);
+  assert.equal(nestedBq._children.length, 0, "嵌套引用块不应重复注入按钮");
+  assert.equal(mod.syncBlockquoteCopyButtons(fakeDoc), 0, "二次同步不应重复注入");
+  assert.equal(mod.extractBlockquoteCopyText(topBq), "第一行\n\n第二行");
+
+  mod.cleanupBlockquoteCopyButtons(fakeDoc);
+  assert.equal(topBq.getAttribute("data-dcl-copy-host"), null, "卸载清理后不应残留属性");
+  assert.equal(topBq._children.length, 0, "卸载清理后不应残留复制按钮");
+});

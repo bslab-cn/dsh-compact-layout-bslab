@@ -1078,6 +1078,68 @@ html body[data-ds-dark-theme][${BODY_SKIN_ATTR}="pine-mist"] {
   opacity: 1;
   transform: translateY(0);
 }
+
+/* 引用块右上角一键复制按钮 */
+[class*="_body"] blockquote[data-dcl-copy-host="1"] {
+  position: relative !important;
+  padding-right: 76px !important;
+}
+.dcl-bq-copy-btn {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  z-index: 4;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 26px;
+  padding: 0 9px;
+  border-radius: 7px;
+  border: 1px solid var(--dsw-alias-border-l2, rgba(127, 127, 127, 0.22));
+  background: color-mix(
+    in srgb,
+    var(--dsw-alias-bg-layer-1, #ffffff) 86%,
+    transparent
+  );
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  color: var(--dsw-alias-label-secondary, #52525b);
+  font-size: 11.5px;
+  font-weight: 500;
+  line-height: 1;
+  cursor: pointer;
+  user-select: none;
+  opacity: 0.78;
+  transition: opacity 140ms ease, background-color 140ms ease, border-color 140ms ease, color 140ms ease, transform 120ms ease;
+}
+[class*="_body"] blockquote[data-dcl-copy-host="1"]:hover > .dcl-bq-copy-btn,
+.dcl-bq-copy-btn:hover,
+.dcl-bq-copy-btn:focus-visible,
+.dcl-bq-copy-btn[data-copied="1"] {
+  opacity: 1;
+}
+.dcl-bq-copy-btn:hover {
+  border-color: color-mix(
+    in srgb,
+    var(--dsw-alias-state-business-primary, #3b82f6) 45%,
+    transparent
+  );
+  color: var(--dsw-alias-label-primary, #18181b);
+  background: var(--dsw-alias-bg-layer-1, #ffffff);
+}
+.dcl-bq-copy-btn:active {
+  transform: scale(0.96);
+}
+.dcl-bq-copy-btn[data-copied="1"] {
+  border-color: rgba(16, 185, 129, 0.45);
+  color: #059669;
+  background: color-mix(in srgb, #10b981 12%, var(--dsw-alias-bg-layer-1, #ffffff));
+}
+.dcl-bq-copy-btn svg {
+  width: 12px;
+  height: 12px;
+  flex-shrink: 0;
+}
 `;
     }
 
@@ -1186,6 +1248,111 @@ html body[data-ds-dark-theme][${BODY_SKIN_ATTR}="pine-mist"] {
       }
     }
 
+    const COPY_ICON_SVG =
+      '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5.5" y="5.5" width="8" height="8" rx="1.5"/><path d="M10.5 5.5V3.8A1.3 1.3 0 0 0 9.2 2.5H3.8A1.3 1.3 0 0 0 2.5 3.8v5.4a1.3 1.3 0 0 0 1.3 1.3h1.7"/></svg>';
+    const CHECK_ICON_SVG =
+      '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3.5 8.5 6.5 11.5 12.5 4.5"/></svg>';
+
+    function extractBlockquoteCopyText(el) {
+      if (!el) return "";
+      let target = el;
+      if (typeof el.cloneNode === "function") {
+        target = el.cloneNode(true);
+        const injected = target.querySelectorAll?.(".dcl-bq-copy-btn") || [];
+        for (const btn of injected) {
+          btn.remove?.();
+        }
+      }
+      const raw =
+        typeof target.innerText === "string" && target.innerText.length > 0
+          ? target.innerText
+          : String(target.textContent || "");
+      return raw.replace(/\r\n/g, "\n").replace(/\n{3,}/g, "\n\n").trim();
+    }
+
+    async function copyTextToClipboard(text, doc = document) {
+      if (!text) return false;
+      try {
+        if (typeof navigator !== "undefined" && navigator.clipboard && typeof navigator.clipboard.writeText === "function") {
+          await navigator.clipboard.writeText(text);
+          return true;
+        }
+      } catch {}
+      try {
+        if (doc && doc.body && typeof doc.createElement === "function") {
+          const ta = doc.createElement("textarea");
+          ta.value = text;
+          ta.setAttribute("readonly", "");
+          ta.style.position = "fixed";
+          ta.style.opacity = "0";
+          ta.style.pointerEvents = "none";
+          doc.body.appendChild(ta);
+          ta.select?.();
+          const ok = typeof doc.execCommand === "function" ? doc.execCommand("copy") : false;
+          ta.remove?.();
+          return Boolean(ok);
+        }
+      } catch {}
+      return false;
+    }
+
+    function syncBlockquoteCopyButtons(doc, onCopied) {
+      if (!doc || typeof doc.querySelectorAll !== "function") return 0;
+      const blocks = doc.querySelectorAll('[class*="_body"] blockquote');
+      let injectedCount = 0;
+      for (const bq of blocks) {
+        if (!bq || typeof bq.querySelector !== "function") continue;
+        // 跳过嵌套在另一层 blockquote 内部的引用块，避免按钮重叠
+        if (bq.parentElement && typeof bq.parentElement.closest === "function" && bq.parentElement.closest("blockquote")) {
+          continue;
+        }
+        if (bq.querySelector(":scope > .dcl-bq-copy-btn")) {
+          if (bq.getAttribute?.("data-dcl-copy-host") !== "1") {
+            bq.setAttribute?.("data-dcl-copy-host", "1");
+          }
+          continue;
+        }
+        bq.setAttribute?.("data-dcl-copy-host", "1");
+        const btn = doc.createElement("button");
+        btn.type = "button";
+        btn.className = "dcl-bq-copy-btn";
+        btn.setAttribute("title", "一键复制此段引用内容");
+        btn.setAttribute("aria-label", "复制引用内容");
+        btn.innerHTML = `${COPY_ICON_SVG}<span>复制</span>`;
+        let resetTimer = null;
+        btn.addEventListener?.("click", async (ev) => {
+          ev?.preventDefault?.();
+          ev?.stopPropagation?.();
+          const text = extractBlockquoteCopyText(bq);
+          if (!text) return;
+          const ok = await copyTextToClipboard(text, doc);
+          if (ok) {
+            btn.setAttribute("data-copied", "1");
+            btn.innerHTML = `${CHECK_ICON_SVG}<span>已复制</span>`;
+            if (resetTimer) clearTimeout(resetTimer);
+            resetTimer = setTimeout(() => {
+              btn.removeAttribute("data-copied");
+              btn.innerHTML = `${COPY_ICON_SVG}<span>复制</span>`;
+            }, 1600);
+            if (typeof onCopied === "function") onCopied(text);
+          }
+        });
+        bq.appendChild(btn);
+        injectedCount += 1;
+      }
+      return injectedCount;
+    }
+
+    function cleanupBlockquoteCopyButtons(doc) {
+      if (!doc || typeof doc.querySelectorAll !== "function") return;
+      for (const btn of doc.querySelectorAll(".dcl-bq-copy-btn")) {
+        btn.remove?.();
+      }
+      for (const bq of doc.querySelectorAll('blockquote[data-dcl-copy-host="1"]')) {
+        bq.removeAttribute?.("data-dcl-copy-host");
+      }
+    }
+
     function loadStoredPrefs(fallbackConfig) {
       try {
         const rawV2 = window.localStorage.getItem(STORAGE_KEY);
@@ -1230,6 +1397,7 @@ html body[data-ds-dark-theme][${BODY_SKIN_ATTR}="pine-mist"] {
         let disposed = false;
         let toastTimer = null;
         let titleSyncTimer = null;
+        let copySyncTimer = null;
         let prefs = loadStoredPrefs(config);
         const listeners = new Set();
 
@@ -1290,6 +1458,7 @@ html body[data-ds-dark-theme][${BODY_SKIN_ATTR}="pine-mist"] {
           ensureZenPill();
           syncBodyAttributes(document, prefs);
           syncPanelButtonTitles(document, prefs.mode !== "off" && prefs.navIconStrip);
+          syncBlockquoteCopyButtons(document, () => showToast("已复制整段内容"));
         }
 
         function scheduleTitleSync() {
@@ -1300,6 +1469,16 @@ html body[data-ds-dark-theme][${BODY_SKIN_ATTR}="pine-mist"] {
               syncPanelButtonTitles(document, prefs.mode !== "off" && prefs.navIconStrip);
             }
           }, 120);
+        }
+
+        function scheduleCopyButtonsSync() {
+          if (disposed || copySyncTimer) return;
+          copySyncTimer = setTimeout(() => {
+            copySyncTimer = null;
+            if (!disposed) {
+              syncBlockquoteCopyButtons(document, () => showToast("已复制整段内容"));
+            }
+          }, 150);
         }
 
         function updatePrefs(patch, toastMessage) {
@@ -1339,6 +1518,7 @@ html body[data-ds-dark-theme][${BODY_SKIN_ATTR}="pine-mist"] {
             if (prefs.mode !== "off" && prefs.navIconStrip) {
               scheduleTitleSync();
             }
+            scheduleCopyButtonsSync();
           });
           domObserver.observe(document.body, { childList: true, subtree: true });
         }
@@ -1644,6 +1824,7 @@ html body[data-ds-dark-theme][${BODY_SKIN_ATTR}="pine-mist"] {
           }
           if (toastTimer) clearTimeout(toastTimer);
           if (titleSyncTimer) clearTimeout(titleSyncTimer);
+          if (copySyncTimer) clearTimeout(copySyncTimer);
           domObserver?.disconnect?.();
           document.removeEventListener("keydown", onKeyDown, true);
           try {
@@ -1655,6 +1836,7 @@ html body[data-ds-dark-theme][${BODY_SKIN_ATTR}="pine-mist"] {
             else disposeToolsSlot?.dispose?.();
           } catch {}
           syncPanelButtonTitles(document, false);
+          cleanupBlockquoteCopyButtons(document);
           for (const attr of [
             BODY_MODE_ATTR,
             BODY_NAV_ATTR,
@@ -1698,6 +1880,9 @@ html body[data-ds-dark-theme][${BODY_SKIN_ATTR}="pine-mist"] {
     exports.buildThemeSkinsCss = buildThemeSkinsCss;
     exports.syncBodyAttributes = syncBodyAttributes;
     exports.syncPanelButtonTitles = syncPanelButtonTitles;
+    exports.extractBlockquoteCopyText = extractBlockquoteCopyText;
+    exports.syncBlockquoteCopyButtons = syncBlockquoteCopyButtons;
+    exports.cleanupBlockquoteCopyButtons = cleanupBlockquoteCopyButtons;
     exports.collectComposerToolItems = collectComposerToolItems;
     return module.exports;
   },
