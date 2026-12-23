@@ -121,7 +121,7 @@ test("布局与美学 CSS 覆盖五轮全部特性，保护折叠态且绝不使
   assert.match(css, /tabular-nums/, "应包含第2轮等宽数字对齐");
   assert.match(css, /tbody tr:nth-child\(even\)/, "应包含第2轮表格斑马纹");
   assert.match(css, /\[class\*="_userRow"\]/, "应包含第2轮用户气泡锚点");
-  assert.match(css, /\[class\*="_card"\]:focus-within/, "应包含第4轮浮空输入框聚焦光晕");
+  assert.match(css, /\[data-composer-card\]:focus-within/, "应包含第4轮浮空输入框聚焦光晕");
   assert.match(css, /data-dsh-compact-zen="1"/, "应包含第4轮禅意专注模式");
   assert.match(css, /data-dsh-compact-minimal="1"/, "应包含第6轮极简降噪收纳模式");
   assert.match(css, /\.dcl-tools-popover/, "应包含统一输入框工具箱样式");

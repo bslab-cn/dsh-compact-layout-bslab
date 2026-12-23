@@ -554,7 +554,7 @@ html body[${BODY_COMPOSER_ATTR}="1"] [data-phase] > [class*="_header"] {
   -webkit-backdrop-filter: blur(14px);
 }
 
-html body[${BODY_COMPOSER_ATTR}="1"] [class*="_card"] {
+html body[${BODY_COMPOSER_ATTR}="1"] [data-composer-card] {
   background: color-mix(
     in srgb,
     var(--dsw-alias-bg-layer-1, var(--dsw-alias-bg-base, #ffffff)) 88%,
@@ -569,14 +569,14 @@ html body[${BODY_COMPOSER_ATTR}="1"] [class*="_card"] {
   transition: box-shadow 180ms ease, border-color 180ms ease, transform 180ms ease;
 }
 
-html body[data-ds-dark-theme][${BODY_COMPOSER_ATTR}="1"] [class*="_card"] {
+html body[data-ds-dark-theme][${BODY_COMPOSER_ATTR}="1"] [data-composer-card] {
   box-shadow:
     0 14px 36px -10px rgba(0, 0, 0, 0.52),
     0 2px 10px -2px rgba(0, 0, 0, 0.34),
     inset 0 0 0 0.5px rgba(255, 255, 255, 0.12);
 }
 
-html body[${BODY_COMPOSER_ATTR}="1"] [class*="_card"]:focus-within {
+html body[${BODY_COMPOSER_ATTR}="1"] [data-composer-card]:focus-within {
   box-shadow:
     0 14px 34px -10px color-mix(in srgb, var(--dsw-alias-state-business-primary, #3b82f6) 24%, rgba(15, 23, 42, 0.14)),
     0 0 0 1.5px color-mix(in srgb, var(--dsw-alias-state-business-primary, #3b82f6) 46%, transparent);
@@ -710,9 +710,8 @@ html body[${BODY_MINIMAL_ATTR}="1"] .dfr-dock {
 }
 
 .dcl-tools-popover {
-  position: absolute;
-  right: 0;
-  bottom: calc(100% + 8px);
+  position: fixed;
+  transform: translateY(-100%);
   min-width: 196px;
   max-width: 248px;
   padding: 6px;
@@ -781,7 +780,7 @@ html body[${BODY_MINIMAL_ATTR}="1"] [class*="_rightbarCol"] [role="tablist"]:has
 
 @media (prefers-reduced-motion: reduce) {
   html body [${BODY_TREE_ATTR}],
-  html body [${BODY_COMPOSER_ATTR}] [class*="_card"] {
+  html body [${BODY_COMPOSER_ATTR}] [data-composer-card] {
     transition: none !important;
   }
 }
@@ -1528,6 +1527,8 @@ html body[data-ds-dark-theme][${BODY_SKIN_ATTR}="pine-mist"] {
         let disposeToolsSlot = null;
         try {
           const ReactMod = require("react");
+          let ReactDOM = null;
+          try { ReactDOM = require("react-dom"); } catch {}
           const h = ReactMod?.createElement;
           const useState = ReactMod?.useState;
           const useEffect = ReactMod?.useEffect;
@@ -1544,7 +1545,10 @@ html body[data-ds-dark-theme][${BODY_SKIN_ATTR}="pine-mist"] {
               const [snap, setSnap] = useState(() => getSnapshot());
               const [open, setOpen] = useState(false);
               const [items, setItems] = useState(() => []);
+              const [popoverPos, setPopoverPos] = useState({ left: 8, top: 8 });
               const wrapRef = typeof useRef === "function" ? useRef(null) : { current: null };
+              const triggerRef = typeof useRef === "function" ? useRef(null) : { current: null };
+              const popoverRef = typeof useRef === "function" ? useRef(null) : { current: null };
 
               useEffect(() => {
                 const sub = (next) => setSnap(next);
@@ -1557,11 +1561,51 @@ html body[data-ds-dark-theme][${BODY_SKIN_ATTR}="pine-mist"] {
 
               useEffect(() => {
                 if (!open) return;
-                setItems(collectComposerToolItems(document));
-                const onDocClick = (e) => {
-                  if (wrapRef.current && wrapRef.current.contains && !wrapRef.current.contains(e.target)) {
-                    setOpen(false);
+                const collected = collectComposerToolItems(document);
+                setItems((previous) => {
+                  const signature = (list) => list.map((item) => `${item.id}:${item.label}:${item.group}`).join("|");
+                  return signature(previous) === signature(collected) ? previous : collected;
+                });
+                const rect = triggerRef.current?.getBoundingClientRect?.();
+                if (rect) setPopoverPos({ left: Math.max(8, Math.min(rect.right - 224, window.innerWidth - 256)), top: Math.max(8, rect.top - 8) });
+                const floatingMenu = document.createElement("div");
+                floatingMenu.className = "dcl-tools-popover";
+                floatingMenu.setAttribute("role", "menu");
+                floatingMenu.style.position = "fixed";
+                floatingMenu.style.left = `${Math.max(8, Math.min((rect?.right || 232) - 224, window.innerWidth - 256))}px`;
+                floatingMenu.style.top = `${Math.max(8, (rect?.top || 264) - 8)}px`;
+                floatingMenu.style.transform = "translateY(-100%)";
+                let lastGroup = null;
+                for (const item of items) {
+                  if (item.group !== lastGroup) {
+                    lastGroup = item.group;
+                    const heading = document.createElement("div");
+                    heading.className = "dcl-tools-group";
+                    heading.textContent = item.group || "快捷工具";
+                    floatingMenu.appendChild(heading);
                   }
+                  const button = document.createElement("button");
+                  button.type = "button";
+                  button.className = "dcl-tools-item";
+                  button.textContent = item.label;
+                  button.title = item.title || item.label;
+                  button.addEventListener("click", () => {
+                    setOpen(false);
+                    try { item.trigger(); } catch {}
+                  });
+                  floatingMenu.appendChild(button);
+                }
+                if (!items.length) {
+                  const empty = document.createElement("div");
+                  empty.className = "dcl-tools-group";
+                  empty.textContent = "当前暂无可收纳工具";
+                  floatingMenu.appendChild(empty);
+                }
+                document.body.appendChild(floatingMenu);
+                popoverRef.current = floatingMenu;
+                const onDocClick = (e) => {
+                  if (wrapRef.current?.contains?.(e.target) || popoverRef.current?.contains?.(e.target)) return;
+                  setOpen(false);
                 };
                 const onKey = (e) => {
                   if (e?.key === "Escape") setOpen(false);
@@ -1571,8 +1615,10 @@ html body[data-ds-dark-theme][${BODY_SKIN_ATTR}="pine-mist"] {
                 return () => {
                   document.removeEventListener("mousedown", onDocClick, true);
                   document.removeEventListener("keydown", onKey, true);
+                  floatingMenu.remove();
+                  if (popoverRef.current === floatingMenu) popoverRef.current = null;
                 };
-              }, [open]);
+              }, [open, items]);
 
               if (!snap.prefs.minimalChrome) return null;
 
@@ -1612,6 +1658,7 @@ html body[data-ds-dark-theme][${BODY_SKIN_ATTR}="pine-mist"] {
                   {
                     type: "button",
                     className: "dcl-tools-trigger",
+                    ref: triggerRef,
                     title: "快捷工具箱（截图 / 快捷指令 / 实时进度）",
                     "aria-label": "快捷工具箱",
                     "aria-expanded": open ? "true" : "false",
@@ -1636,15 +1683,7 @@ html body[data-ds-dark-theme][${BODY_SKIN_ATTR}="pine-mist"] {
                     h("rect", { x: 9.2, y: 9.2, width: 4.6, height: 4.6, rx: 1.2 }),
                   ),
                 ),
-                open
-                  ? h(
-                      "div",
-                      { className: "dcl-tools-popover", role: "menu" },
-                      grouped.length > 0
-                        ? grouped
-                        : h("div", { className: "dcl-tools-group" }, "当前暂无可收纳工具"),
-                    )
-                  : null,
+                null,
               );
             }
 
