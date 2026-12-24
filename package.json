@@ -1,13 +1,13 @@
 {
   "name": "dsh-compact-layout-bslab",
-  "version": "0.2.1",
-  "description": "DSH 主题皮肤与高密度紧凑布局美化引擎（BSLab）：侧边栏瘦身、Linear 风格树形分层、杂志级阅读排版、4 套昼夜护眼毛玻璃主题皮肤（琉璃静白/暖纸书房/星夜石墨/远山松烟）、浮空输入框与一键禅意专注模式，零重启热切换，兼容 DSH 0.3.0。 | Compact Layout, Theme Skins, Sidebar Slimming, Editorial Typography & Zen Focus Mode for DeepSeek Harness (DSH).",
+  "version": "0.2.2",
+  "description": "DSH 主题皮肤与高密度紧凑布局美化引擎（BSLab）：侧边栏瘦身、Linear 树形分层、4 套昼夜护眼毛玻璃皮肤、杂志级阅读排版、引用块一键复制、浮空输入框与禅意专注模式，零重启热切换。 | Theme Skins, Compact Layout, Slim Sidebar, Editorial Typography, One-Click Blockquote Copy, Floating Composer & Zen Focus Mode for DeepSeek Harness (DSH) with zero-restart live switching.",
   "author": "BSLab <https://bslab.cn>",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/bslab-cn/dsh-compact-layout-bslab.git"
   },
-  "homepage": "https://bslab.cn",
+  "homepage": "https://github.com/bslab-cn/dsh-compact-layout-bslab#readme",
   "bugs": {
     "url": "https://github.com/bslab-cn/dsh-compact-layout-bslab/issues"
   },
@@ -34,6 +34,7 @@
     "light-mode",
     "eye-care",
     "linear-style",
+    "blockquote-copy",
     "主题皮肤",
     "界面美化",
     "UI美化",
@@ -46,7 +47,8 @@
     "护眼主题",
     "阅读排版",
     "深色模式",
-    "极简模式"
+    "极简模式",
+    "一键复制"
   ],
   "type": "module",
   "license": "MIT",
@@ -67,7 +69,7 @@
     "index.js",
     "client.js",
     "cordis.patch.yml",
-    "assets/icon.svg",
+    "assets/",
     "README.md",
     "README.en.md",
     "LICENSE"
@@ -76,6 +78,7 @@
     "dsh": ">=0.2.2-rc.5"
   },
   "dsh": {
+    "icon": "./assets/icon.svg",
     "bundle": {
       "patch": "./cordis.patch.yml"
     },

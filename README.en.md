@@ -1,4 +1,4 @@
-# DSH Compact Layout, Theme Skins & Zen Focus Engine (`dsh-compact-layout-bslab`)
+# DSH Compact Layout, Theme Skins & Zen Focus Engine (`dsh-compact-layout-bslab` v0.2.2)
 
 > [简体中文](./README.md) | **English**
 
@@ -18,9 +18,9 @@ Zero-patch, hot-swappable without restarts, compatible with **DSH 0.2.x / 0.3.0+
    - **Graphite Night**: Linear-style layered cool graphite (dark) / morning mist (light).
    - **Pine Mist**: Calm pine-slate canvas with muted jade accents.
 3. **Editorial Reading Typography**
-   - Enables `tabular-nums`, refined paragraph rhythm, accented `H2/H3` headings, rounded zebra-striped tables, frosted blockquotes, and clear user-message anchors.
+   - Enables `tabular-nums`, refined paragraph rhythm, accented `H2/H3` headings, rounded zebra-striped tables, frosted blockquotes with a **one-click top-right copy button** (plain-text extraction, copied feedback, clean unmount), and clear user-message anchors.
 4. **Floating Frosted Composer & Zen Focus Mode**
-   - Elevates the composer with soft ambient shadows and focus glow, plus optional minimal chrome toolbar consolidation.
+   - Elevates the composer with soft ambient shadows and focus glow, plus optional minimal chrome toolbar consolidation whose menu floats cleanly outside the composer with scoped styles.
    - **Zen Focus Mode** (`Option + Command + Z`) hides both sidebars for distraction-free reading and writing.
 5. **Visual Swatch Console (Settings → General)**
    - Live theme swatches, 3 density presets, and 6 independent module toggles—instant preview with zero restart.
@@ -38,7 +38,24 @@ Zero-patch, hot-swappable without restarts, compatible with **DSH 0.2.x / 0.3.0+
 
 ## Installation
 
-Search **`dsh-compact-layout-bslab`** (or keywords: `theme`, `skin`, `compact`, `zen-mode`, `sidebar`, `glassmorphism`, `typography`) in the DeepSeek Harness Plugin Market and click Install.
+```bash
+dsh plugin add dsh-compact-layout-bslab
+```
+
+Or search **`dsh-compact-layout-bslab`** (or keywords: `theme`, `skin`, `compact`, `zen-mode`, `sidebar`, `glassmorphism`, `typography`, `blockquote-copy`) in the DeepSeek Harness Plugin Market and click Install.
+
+## Changelog
+
+### v0.2.2
+- Added a **one-click copy button** at the top-right corner of chat blockquotes (plain-text extraction, copied state feedback, and automatic cleanup on unmount).
+- Refined the minimal-mode toolbar menu to float outside the composer with scoped styling.
+
+### v0.2.1
+- Added vector icon, bilingual marketplace metadata, and search keywords.
+- Updated DSH `0.3.0` right sidebar selector compatibility (`_right` → `_rightbarCol`) and turned minimal toolbar consolidation off by default.
+
+### v0.2.0
+- Released as `dsh-compact-layout-bslab` with 4 day/night theme skins, editorial typography, visual swatch console, floating composer, and Zen Focus Mode.
 
 ## Local Testing
 
@@ -48,4 +65,4 @@ npm test
 
 ## License
 
-MIT License © BSLab
+MIT License · BSLab ([GitHub](https://github.com/bslab-cn/dsh-compact-layout-bslab))
