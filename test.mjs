@@ -303,6 +303,7 @@ test("引用块右上角一键复制：去重注入、跳过嵌套、纯净提�
   assert.equal(mod.syncBlockquoteCopyButtons(fakeDoc), 1, "应仅给顶层引用块注入 1 个复制按钮");
   assert.equal(topBq.getAttribute("data-dcl-copy-host"), "1");
   assert.equal(topBq._children.length, 1);
+  assert.equal(topBq._children[0].getAttribute("data-dcl-copy-btn"), "1", "注入按钮应标记 data-dcl-copy-btn 防止自激循环");
   assert.equal(nestedBq._children.length, 0, "嵌套引用块不应重复注入按钮");
   assert.equal(mod.syncBlockquoteCopyButtons(fakeDoc), 0, "二次同步不应重复注入");
   assert.equal(mod.extractBlockquoteCopyText(topBq), "第一行\n\n第二行");
@@ -310,4 +311,80 @@ test("引用块右上角一键复制：去重注入、跳过嵌套、纯净提�
   mod.cleanupBlockquoteCopyButtons(fakeDoc);
   assert.equal(topBq.getAttribute("data-dcl-copy-host"), null, "卸载清理后不应残留属性");
   assert.equal(topBq._children.length, 0, "卸载清理后不应残留复制按钮");
+});
+
+test("classifyLayoutMutations 在流式吐字与自有按钮变更下零触发全页扫描，精准命中引用块与侧栏", () => {
+  const mod = loadClientExports();
+  const makeEl = ({ tag = "DIV", cls = "", attrs = {}, hasBqDesc = false, inBq = false, isNav = false, hasNavDesc = false, inNav = false } = {}) => ({
+    nodeType: 1,
+    tagName: tag.toUpperCase(),
+    className: cls,
+    getAttribute: (k) => (Object.prototype.hasOwnProperty.call(attrs, k) ? attrs[k] : null),
+    matches: (sel) => isNav && sel.includes("_panelRow"),
+    querySelector: (sel) => {
+      if (sel === "blockquote" && hasBqDesc) return {};
+      if (sel.includes("_panelRow") && hasNavDesc) return {};
+      return null;
+    },
+    closest: (sel) => {
+      if (sel === "blockquote" && inBq) return {};
+      if (sel.includes("dcl-bq-copy-btn") && (attrs["data-dcl-copy-btn"] === "1" || cls.includes("dcl-bq-copy-btn"))) return {};
+      if (sel.includes("_panelRow") && inNav) return {};
+      return null;
+    },
+  });
+
+  // 1) 高频普通流式吐字（文本节点、span、p）应零触发
+  const streamingMutations = [
+    { target: makeEl({ tag: "P" }), addedNodes: [{ nodeType: 3, textContent: "hello " }], removedNodes: [] },
+    { target: makeEl({ tag: "DIV" }), addedNodes: [makeEl({ tag: "SPAN" })], removedNodes: [] },
+    { target: makeEl({ tag: "DIV" }), addedNodes: [makeEl({ tag: "P" })], removedNodes: [] },
+  ];
+  assert.deepEqual(
+    { ...mod.classifyLayoutMutations(streamingMutations) },
+    { needCopyButtons: false, needTitles: false },
+  );
+
+  // 2) 插件自身注入或移除复制按钮节点应完全忽略，即使 target 是 blockquote
+  const ownBtnMutations = [
+    {
+      target: makeEl({ tag: "BLOCKQUOTE" }),
+      addedNodes: [makeEl({ tag: "BUTTON", cls: "dcl-bq-copy-btn", attrs: { "data-dcl-copy-btn": "1" } })],
+      removedNodes: [],
+    },
+    {
+      target: makeEl({ tag: "BLOCKQUOTE" }),
+      addedNodes: [],
+      removedNodes: [makeEl({ tag: "BUTTON", cls: "dcl-bq-copy-btn" })],
+    },
+  ];
+  assert.deepEqual(
+    { ...mod.classifyLayoutMutations(ownBtnMutations) },
+    { needCopyButtons: false, needTitles: false },
+  );
+
+  // 3) 真新增 blockquote 或包含 blockquote 子节点的容器，应触发 copy button 同步
+  assert.deepEqual(
+    { ...mod.classifyLayoutMutations([{ target: makeEl(), addedNodes: [makeEl({ tag: "BLOCKQUOTE" })], removedNodes: [] }]) },
+    { needCopyButtons: true, needTitles: false },
+  );
+  assert.deepEqual(
+    { ...mod.classifyLayoutMutations([{ target: makeEl(), addedNodes: [makeEl({ tag: "DIV", hasBqDesc: true })], removedNodes: [] }]) },
+    { needCopyButtons: true, needTitles: false },
+  );
+  // 4) blockquote 内新增普通内容节点（非自有按钮），也应触发
+  assert.deepEqual(
+    { ...mod.classifyLayoutMutations([{ target: makeEl({ tag: "DIV", inBq: true }), addedNodes: [makeEl({ tag: "P" })], removedNodes: [] }]) },
+    { needCopyButtons: true, needTitles: false },
+  );
+
+  // 5) 侧栏/导航变动仅触发标题同步，不误扫全页 blockquote
+  assert.deepEqual(
+    { ...mod.classifyLayoutMutations([{ target: makeEl(), addedNodes: [makeEl({ tag: "BUTTON", isNav: true })], removedNodes: [] }]) },
+    { needCopyButtons: false, needTitles: true },
+  );
+  assert.deepEqual(
+    { ...mod.classifyLayoutMutations([{ target: makeEl(), addedNodes: [makeEl({ tag: "DIV", hasNavDesc: true })], removedNodes: [] }]) },
+    { needCopyButtons: false, needTitles: true },
+  );
 });

@@ -1315,6 +1315,7 @@ html body[data-ds-dark-theme][${BODY_SKIN_ATTR}="pine-mist"] {
         const btn = doc.createElement("button");
         btn.type = "button";
         btn.className = "dcl-bq-copy-btn";
+        btn.setAttribute("data-dcl-copy-btn", "1");
         btn.setAttribute("title", "一键复制此段引用内容");
         btn.setAttribute("aria-label", "复制引用内容");
         btn.innerHTML = `${COPY_ICON_SVG}<span>复制</span>`;
@@ -1340,6 +1341,96 @@ html body[data-ds-dark-theme][${BODY_SKIN_ATTR}="pine-mist"] {
         injectedCount += 1;
       }
       return injectedCount;
+    }
+
+    const SIDEBAR_NAV_SELECTOR = '[class*="_panelList"], [class*="_panelRow"], [class*="_sidebar"], nav, aside';
+
+    function isOwnCopyButtonNode(node) {
+      if (!node || node.nodeType !== 1) return false;
+      if (node.getAttribute?.("data-dcl-copy-btn") === "1") return true;
+      const cls = String(node.className || "");
+      if (/\bdcl-bq-copy-btn\b/.test(cls)) return true;
+      if (typeof node.closest === "function" && node.closest('[data-dcl-copy-btn="1"], .dcl-bq-copy-btn')) {
+        return true;
+      }
+      return false;
+    }
+
+    function nodeTouchesBlockquote(node) {
+      if (!node || node.nodeType !== 1) return false;
+      if (isOwnCopyButtonNode(node)) return false;
+      const tag = String(node.tagName || "").toUpperCase();
+      if (tag === "BLOCKQUOTE") return true;
+      if (typeof node.querySelector === "function") {
+        try {
+          if (node.querySelector("blockquote")) return true;
+        } catch {}
+      }
+      if (typeof node.closest === "function") {
+        try {
+          if (node.closest("blockquote")) return true;
+        } catch {}
+      }
+      return false;
+    }
+
+    function nodeTouchesSidebarNav(node) {
+      if (!node || node.nodeType !== 1) return false;
+      if (isOwnCopyButtonNode(node)) return false;
+      if (typeof node.matches === "function") {
+        try {
+          if (node.matches(SIDEBAR_NAV_SELECTOR)) return true;
+        } catch {}
+      }
+      if (typeof node.querySelector === "function") {
+        try {
+          if (node.querySelector(SIDEBAR_NAV_SELECTOR)) return true;
+        } catch {}
+      }
+      if (typeof node.closest === "function") {
+        try {
+          if (node.closest(SIDEBAR_NAV_SELECTOR)) return true;
+        } catch {}
+      }
+      return false;
+    }
+
+    function classifyLayoutMutations(mutations) {
+      let needCopyButtons = false;
+      let needTitles = false;
+      if (!mutations || typeof mutations[Symbol.iterator] !== "function") {
+        return { needCopyButtons, needTitles };
+      }
+      for (const m of mutations) {
+        if (!m) continue;
+        let sawNonOwnMutation = false;
+        const added = m.addedNodes;
+        if (added && typeof added[Symbol.iterator] === "function") {
+          for (const node of added) {
+            if (!node || isOwnCopyButtonNode(node)) continue;
+            sawNonOwnMutation = true;
+            if (!needCopyButtons && nodeTouchesBlockquote(node)) needCopyButtons = true;
+            if (!needTitles && nodeTouchesSidebarNav(node)) needTitles = true;
+            if (needCopyButtons && needTitles) return { needCopyButtons, needTitles };
+          }
+        }
+        const removed = m.removedNodes;
+        if (removed && typeof removed[Symbol.iterator] === "function") {
+          for (const node of removed) {
+            if (!node || isOwnCopyButtonNode(node)) continue;
+            sawNonOwnMutation = true;
+            if (!needCopyButtons && nodeTouchesBlockquote(node)) needCopyButtons = true;
+            if (!needTitles && nodeTouchesSidebarNav(node)) needTitles = true;
+            if (needCopyButtons && needTitles) return { needCopyButtons, needTitles };
+          }
+        }
+        if (sawNonOwnMutation && m.target && m.target.nodeType === 1) {
+          if (!needCopyButtons && nodeTouchesBlockquote(m.target)) needCopyButtons = true;
+          if (!needTitles && nodeTouchesSidebarNav(m.target)) needTitles = true;
+        }
+        if (needCopyButtons && needTitles) break;
+      }
+      return { needCopyButtons, needTitles };
     }
 
     function cleanupBlockquoteCopyButtons(doc) {
@@ -1513,11 +1604,14 @@ html body[data-ds-dark-theme][${BODY_SKIN_ATTR}="pine-mist"] {
 
         let domObserver = null;
         if (typeof MutationObserver === "function" && document.body) {
-          domObserver = new MutationObserver(() => {
-            if (prefs.mode !== "off" && prefs.navIconStrip) {
+          domObserver = new MutationObserver((mutations) => {
+            const { needCopyButtons, needTitles } = classifyLayoutMutations(mutations);
+            if (needTitles && prefs.mode !== "off" && prefs.navIconStrip) {
               scheduleTitleSync();
             }
-            scheduleCopyButtonsSync();
+            if (needCopyButtons) {
+              scheduleCopyButtonsSync();
+            }
           });
           domObserver.observe(document.body, { childList: true, subtree: true });
         }
@@ -1922,6 +2016,7 @@ html body[data-ds-dark-theme][${BODY_SKIN_ATTR}="pine-mist"] {
     exports.extractBlockquoteCopyText = extractBlockquoteCopyText;
     exports.syncBlockquoteCopyButtons = syncBlockquoteCopyButtons;
     exports.cleanupBlockquoteCopyButtons = cleanupBlockquoteCopyButtons;
+    exports.classifyLayoutMutations = classifyLayoutMutations;
     exports.collectComposerToolItems = collectComposerToolItems;
     return module.exports;
   },
