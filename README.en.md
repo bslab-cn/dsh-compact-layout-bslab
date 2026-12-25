@@ -1,6 +1,8 @@
 # DSH Compact Layout, Theme Skins & Zen Focus Engine (`dsh-compact-layout-bslab` v0.2.3)
 
-> [简体中文](./README.md) | **English**
+> [简体中文](./README.md) | **English** | Website: [bslab.cn](https://bslab.cn)
+>
+> **v0.2.3 Highlights**: Adds `classifyLayoutMutations` filtering so high-frequency LLM token streaming triggers zero full-document `blockquote` or sidebar scans, syncing only when blockquotes or navigation nodes actually change.
 
 An all-in-one **UI beautification, curated theme skins, slim sidebar, editorial typography, and Zen focus mode** plugin for **DeepSeek Harness (DSH)** by BSLab.
 Zero-patch, hot-swappable without restarts, compatible with **DSH 0.2.x / 0.3.0+**, and designed to work seamlessly alongside `dsh-ui-zoom-bslab`.

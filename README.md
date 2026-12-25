@@ -1,6 +1,8 @@
 # DSH 主题皮肤与高密度紧凑布局美化引擎（`dsh-compact-layout-bslab` v0.2.3）
 
-> **简体中文** | [English](./README.en.md)
+> **简体中文** | [English](./README.en.md) | 官网：[bslab.cn](https://bslab.cn)
+>
+> **v0.2.3 更新亮点**：新增 DOM 突变分类过滤器 `classifyLayoutMutations`，AI 高频流式吐字期间不再反复全页扫描 `blockquote` 与侧栏节点（流式期无效全树扫描降为 0），仅在引用块或导航实质变更时增量同步。
 
 为 **DeepSeek Harness（DSH）** 打造的一站式 **UI 美化、主题皮肤、侧边栏瘦身、阅读排版与禅意专注模式** 插件（BSLab 出品）。
 零侵入、不改官方安装包、支持 **零重启实时热切换**，全面适配 **DSH 0.2.x / 0.3.0+**，并与 `dsh-ui-zoom-bslab`（字号缩放）无冲突协同工作。
