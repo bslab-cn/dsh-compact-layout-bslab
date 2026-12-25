@@ -1,6 +1,6 @@
 {
   "name": "dsh-compact-layout-bslab",
-  "version": "0.2.2",
+  "version": "0.2.3",
   "description": "DSH 主题皮肤与高密度紧凑布局美化引擎（BSLab）：侧边栏瘦身、Linear 树形分层、4 套昼夜护眼毛玻璃皮肤、杂志级阅读排版、引用块一键复制、浮空输入框与禅意专注模式，零重启热切换。 | Theme Skins, Compact Layout, Slim Sidebar, Editorial Typography, One-Click Blockquote Copy, Floating Composer & Zen Focus Mode for DeepSeek Harness (DSH) with zero-restart live switching.",
   "author": "BSLab <https://bslab.cn>",
   "repository": {

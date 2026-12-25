@@ -1,4 +1,4 @@
-# DSH Compact Layout, Theme Skins & Zen Focus Engine (`dsh-compact-layout-bslab` v0.2.2)
+# DSH Compact Layout, Theme Skins & Zen Focus Engine (`dsh-compact-layout-bslab` v0.2.3)
 
 > [简体中文](./README.md) | **English**
 
@@ -45,6 +45,9 @@ dsh plugin add dsh-compact-layout-bslab
 Or search **`dsh-compact-layout-bslab`** (or keywords: `theme`, `skin`, `compact`, `zen-mode`, `sidebar`, `glassmorphism`, `typography`, `blockquote-copy`) in the DeepSeek Harness Plugin Market and click Install.
 
 ## Changelog
+
+### v0.2.3
+- Added `classifyLayoutMutations` filtering to skip full-document `blockquote` and sidebar scans during plain-text LLM token streaming.
 
 ### v0.2.2
 - Added a **one-click copy button** at the top-right corner of chat blockquotes (plain-text extraction, copied state feedback, and automatic cleanup on unmount).

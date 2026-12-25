@@ -1,4 +1,4 @@
-# DSH 主题皮肤与高密度紧凑布局美化引擎（`dsh-compact-layout-bslab` v0.2.2）
+# DSH 主题皮肤与高密度紧凑布局美化引擎（`dsh-compact-layout-bslab` v0.2.3）
 
 > **简体中文** | [English](./README.en.md)
 
@@ -66,6 +66,9 @@ dsh plugin add dsh-compact-layout-bslab
 ---
 
 ## 更新日志
+
+### v0.2.3
+- 新增 DOM 突变分类过滤器 `classifyLayoutMutations`，流式回复吐字期间不再反复全页扫描 `blockquote` 与侧栏节点，仅在引用块或导航发生实质变更时增量同步。
 
 ### v0.2.2
 - 新增聊天正文引用块右上角**一键复制按钮**（支持纯文本提取、「已复制」即时反馈与卸载自动清理）。
