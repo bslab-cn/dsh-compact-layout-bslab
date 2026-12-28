@@ -19,6 +19,7 @@ Zero-patch, hot-swappable without restarts, compatible with **DSH 0.2.x / 0.3.0+
    - **Warm Paper**: Eye-care warm rice paper (light) / walnut night-reading palette (dark).
    - **Graphite Night**: Linear-style layered cool graphite (dark) / morning mist (light).
    - **Pine Mist**: Calm pine-slate canvas with muted jade accents.
+   - **Tide**: Deep-sea blue with ice-blue accents, covering code highlighting, diffs, and status colors.
 3. **Editorial Reading Typography**
    - Enables `tabular-nums`, refined paragraph rhythm, accented `H2/H3` headings, rounded zebra-striped tables, frosted blockquotes with a **one-click top-right copy button** (plain-text extraction, copied feedback, clean unmount), and clear user-message anchors.
 4. **Floating Frosted Composer & Zen Focus Mode**

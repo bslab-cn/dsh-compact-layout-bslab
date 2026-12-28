@@ -45,7 +45,7 @@ function loadClientExports() {
 
 test("服务端配置标准化：支持全部 v0.2 美学参数与非法值回落", () => {
   assert.equal(serverName, "dsh-compact-layout-bslab");
-  assert.equal(VALID_SKINS.length, 5);
+  assert.equal(VALID_SKINS.length, 6);
   assert.deepEqual(normalizeCompactLayoutConfig({}), {
     enabled: true,
     mode: "compact",
@@ -76,7 +76,7 @@ test("服务端配置标准化：支持全部 v0.2 美学参数与非法值回�
 test("客户端偏好标准化、色卡清单与三档密度循环", () => {
   const mod = loadClientExports();
   assert.equal(mod.name, "dsh-compact-layout-bslab");
-  assert.equal(mod.SKIN_CATALOG.length, 5);
+  assert.equal(mod.SKIN_CATALOG.length, 6);
   for (const skin of mod.SKIN_CATALOG) {
     assert.equal(skin.swatches.length, 3, `${skin.id} 必须提供 3 枚预览色块`);
   }
@@ -167,11 +167,11 @@ test("极简降噪收纳：统一采集截图与快捷指令按钮并转发点�
   assert.deepEqual(clicked, ["ss-cap", "dock-compact"]);
 });
 
-test("4 套高定主题皮肤全部内置浅色/深色双态护栏，绝不反色穿帮", () => {
+test("5 套高定主题皮肤全部内置浅色/深色双态护栏，绝不反色穿帮", () => {
   const mod = loadClientExports();
   const skinCss = mod.buildThemeSkinsCss();
   assert.ok(!/\bzoom\s*:/i.test(skinCss), "皮肤 CSS 严禁使用 zoom");
-  for (const skinId of ["glass-white", "warm-paper", "graphite-night", "pine-mist"]) {
+  for (const skinId of ["glass-white", "warm-paper", "graphite-night", "pine-mist", "tide"]) {
     assert.match(
       skinCss,
       new RegExp(`body:not\\(\\[data-ds-dark-theme\\]\\)\\[data-dsh-compact-skin="${skinId}"\\]`),
@@ -387,4 +387,18 @@ test("classifyLayoutMutations 在流式吐字与自有按钮变更下零触发�
     { ...mod.classifyLayoutMutations([{ target: makeEl(), addedNodes: [makeEl({ tag: "DIV", hasNavDesc: true })], removedNodes: [] }]) },
     { needCopyButtons: false, needTitles: true },
   );
+});
+
+test("潮汐皮肤：深浅两态覆盖同一组变量，服务端与客户端清单一致", () => {
+  const mod = loadClientExports();
+  assert.deepEqual([...mod.VALID_SKINS ?? mod.SKIN_CATALOG.map((s) => s.id)], [...VALID_SKINS]);
+  const css = mod.buildThemeSkinsCss();
+  const names = (scheme) => {
+    const start = css.indexOf(`html body${scheme}[data-dsh-compact-skin="tide"] {`);
+    assert.ok(start >= 0);
+    return [...css.slice(start, css.indexOf("}", start)).matchAll(/(--[\w-]+):/g)].map((m) => m[1]);
+  };
+  const light = names(":not([data-ds-dark-theme])");
+  assert.deepEqual(light, names("[data-ds-dark-theme]"));
+  assert.ok(light.includes("--shiki-token-keyword") && light.includes("--dsw-alias-file-diff-added-bg"));
 });
