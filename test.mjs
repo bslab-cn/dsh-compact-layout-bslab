@@ -402,3 +402,14 @@ test("潮汐皮肤：深浅两态覆盖同一组变量，服务端与客户端�
   assert.deepEqual(light, names("[data-ds-dark-theme]"));
   assert.ok(light.includes("--shiki-token-keyword") && light.includes("--dsw-alias-file-diff-added-bg"));
 });
+
+test("潮汐皮肤接管插件遗留变量名，图标条尾部状态位不占宽", () => {
+  const mod = loadClientExports();
+  const skin = mod.buildThemeSkinsCss();
+  for (const name of ["text-primary", "text-secondary", "bg-surface", "bg-elevated", "bg-hover"]) {
+    assert.match(skin, new RegExp(`--dsw-alias-${name}: var\\(--dsw-alias-`));
+  }
+  assert.equal((skin.match(/--dsw-alias-label-deep-diving:/g) || []).length, 2);
+  const layout = fs.readFileSync(new URL("./client.js", import.meta.url), "utf8");
+  assert.match(layout, /_panelTrailing"\] \{\s+position: absolute;/);
+});

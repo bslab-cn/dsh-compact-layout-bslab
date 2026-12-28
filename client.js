@@ -284,6 +284,20 @@ html body[${BODY_MODE_ATTR}="ultra"][${BODY_NAV_ATTR}="1"] [class*="_root"]:not(
   display: none;
 }
 
+/* 图标条：尾部状态位改为角标，不再占宽把图标挤出按钮 */
+html body[${BODY_MODE_ATTR}="compact"][${BODY_NAV_ATTR}="1"] [class*="_root"]:not([class*="_collapsed"]) [class*="_panelList"] [class*="_panelRow"],
+html body[${BODY_MODE_ATTR}="ultra"][${BODY_NAV_ATTR}="1"] [class*="_root"]:not([class*="_collapsed"]) [class*="_panelList"] [class*="_panelRow"] {
+  position: relative;
+}
+
+html body[${BODY_MODE_ATTR}="compact"][${BODY_NAV_ATTR}="1"] [class*="_root"]:not([class*="_collapsed"]) [class*="_panelList"] [class*="_panelTrailing"],
+html body[${BODY_MODE_ATTR}="ultra"][${BODY_NAV_ATTR}="1"] [class*="_root"]:not([class*="_collapsed"]) [class*="_panelList"] [class*="_panelTrailing"] {
+  position: absolute;
+  top: 0;
+  right: 0;
+  min-width: 0;
+}
+
 /* 工作区标题栏 + 行高 */
 html body[${BODY_MODE_ATTR}="compact"] [class*="_regionArea"] [class*="_root"] {
   --workspace-toolbar-height: 26px;
@@ -950,6 +964,8 @@ html body:not([data-ds-dark-theme])[${BODY_SKIN_ATTR}="tide"] {
   --dsw-alias-brand-text: #095e85;
   --dsw-alias-brand-primary-new-colorprimary-new-color: #095e85;
   --dsw-alias-link: #095e85;
+  --dsw-alias-label-deep-diving: #0b6f95;
+  --dsw-alias-label-deep-diving-shimmer: #58a9c6;
   --dsw-alias-button-primary-fill: #14597f;
   --dsw-alias-button-primary-hover: #1c6c98;
   --dsw-alias-button-primary-dimmed: #e9f1f6;
@@ -1049,6 +1065,8 @@ html body[data-ds-dark-theme][${BODY_SKIN_ATTR}="tide"] {
   --dsw-alias-brand-text: #91dcf8;
   --dsw-alias-brand-primary-new-colorprimary-new-color: #91dcf8;
   --dsw-alias-link: #91dcf8;
+  --dsw-alias-label-deep-diving: #7fcdeb;
+  --dsw-alias-label-deep-diving-shimmer: #d8f3fd;
   --dsw-alias-button-primary-fill: #83cdec;
   --dsw-alias-button-primary-hover: #a5def5;
   --dsw-alias-button-primary-dimmed: #1a354a;
@@ -1120,6 +1138,25 @@ html[data-platform="darwin"] body[data-ds-dark-theme][${BODY_SKIN_ATTR}="tide"] 
   --dsw-specific-sidebar-tint: rgba(10, 26, 41, 0.86);
   --dsw-specific-sidebar-wash-top: transparent;
   --dsw-specific-sidebar-wash-bottom: transparent;
+}
+/* 部分插件沿用官方已不提供的变量名，在此接到现行变量，避免落回写死的备用色 */
+html body[${BODY_SKIN_ATTR}="tide"] {
+  --dsw-alias-text-primary: var(--dsw-alias-label-primary);
+  --dsw-alias-text-secondary: var(--dsw-alias-label-secondary);
+  --dsw-alias-text-tertiary: var(--dsw-alias-label-tertiary);
+  --dsw-alias-bg-primary: var(--dsw-alias-bg-base);
+  --dsw-alias-bg-elevated: var(--dsw-alias-bg-layer-1);
+  --dsw-alias-bg-surface: var(--dsw-alias-bg-layer-1);
+  --dsw-alias-bg-secondary: var(--dsw-alias-interactive-bg-hover);
+  --dsw-alias-bg-subtle: var(--dsw-alias-bg-layer-2);
+  --dsw-alias-bg-hover: var(--dsw-alias-interactive-bg-active);
+  --dsw-alias-bg-l1: var(--dsw-alias-bg-layer-1);
+  --dsw-alias-bg-l2: var(--dsw-alias-bg-layer-2);
+  --dsw-alias-state-warning-primary: var(--dsw-alias-state-warn-label);
+  --dsw-alias-state-danger-primary: var(--dsw-alias-state-error-primary);
+}
+html body[${BODY_SKIN_ATTR}="tide"] :is(.dfr-dock .dfr-pill--on, .dol-mini-btn.active, .dol-toast, .dge-model-card.is-selected, .dge-think-btn.is-selected, .dge-seg-btn.is-active.is-web) {
+  color: var(--dsw-alias-state-success-primary);
 }
 html body[${BODY_SKIN_ATTR}="tide"] [class*="_sessionRow"][aria-selected="true"] [class*="_time"] {
   color: var(--dsw-alias-label-secondary);
