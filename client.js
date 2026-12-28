@@ -205,10 +205,12 @@ html body[${BODY_MODE_ATTR}="compact"] [class*="_root"]:not([class*="_collapsed"
 html body[${BODY_MODE_ATTR}="ultra"] [class*="_root"]:not([class*="_collapsed"]) [class*="_newSessionRow"] {
   margin-top: 2px;
   margin-bottom: 2px;
+  padding-block: 3px;
   gap: 4px;
 }
 
-html body[${BODY_MODE_ATTR}="compact"] [class*="_root"]:not([class*="_collapsed"]) [class*="_newSession"] {
+/* 必须限定 button：按钮内的图标、文字容器类名同样以 _newSession 开头，误中会让内容偏移 */
+html body[${BODY_MODE_ATTR}="compact"] [class*="_root"]:not([class*="_collapsed"]) button[class*="_newSession"] {
   height: 28px;
   padding: 3px 10px;
   font-size: 13px;
@@ -216,7 +218,7 @@ html body[${BODY_MODE_ATTR}="compact"] [class*="_root"]:not([class*="_collapsed"
   border-radius: var(--dsw-radius-sm, 6px);
 }
 
-html body[${BODY_MODE_ATTR}="ultra"] [class*="_root"]:not([class*="_collapsed"]) [class*="_newSession"] {
+html body[${BODY_MODE_ATTR}="ultra"] [class*="_root"]:not([class*="_collapsed"]) button[class*="_newSession"] {
   height: 25px;
   padding: 2px 8px;
   font-size: 12.5px;

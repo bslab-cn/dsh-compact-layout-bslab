@@ -422,3 +422,12 @@ test("晴空皮肤：浮板避开抽屉与全屏右栏，选中时自动收纳�
   assert.match(sky, /\[data-message-bubble\]/);
   assert.match(fs.readFileSync(new URL("./client.js", import.meta.url), "utf8"), /prefs\.minimalChrome \|\| prefs\.themeSkin === "sky"/);
 });
+
+test("新会话按钮的规则只作用于按钮本身，不改动按钮内的图标与文字容器", () => {
+  const mod = loadClientExports();
+  const css = `${mod.buildLayoutCss()}\n${mod.buildThemeSkinsCss()}`;
+  const bare = [...css.matchAll(/^.*\[class\*="_newSession"\](?!:is\(button\)).*$/gm)]
+    .map((m) => m[0])
+    .filter((line) => !/button\[class\*="_newSession"\]/.test(line));
+  assert.deepEqual(bare, []);
+});
