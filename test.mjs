@@ -45,7 +45,7 @@ function loadClientExports() {
 
 test("服务端配置标准化：支持全部 v0.2 美学参数与非法值回落", () => {
   assert.equal(serverName, "dsh-compact-layout-bslab");
-  assert.equal(VALID_SKINS.length, 6);
+  assert.equal(VALID_SKINS.length, 7);
   assert.deepEqual(normalizeCompactLayoutConfig({}), {
     enabled: true,
     mode: "compact",
@@ -76,7 +76,7 @@ test("服务端配置标准化：支持全部 v0.2 美学参数与非法值回�
 test("客户端偏好标准化、色卡清单与三档密度循环", () => {
   const mod = loadClientExports();
   assert.equal(mod.name, "dsh-compact-layout-bslab");
-  assert.equal(mod.SKIN_CATALOG.length, 6);
+  assert.equal(mod.SKIN_CATALOG.length, 7);
   for (const skin of mod.SKIN_CATALOG) {
     assert.equal(skin.swatches.length, 3, `${skin.id} 必须提供 3 枚预览色块`);
   }
@@ -167,11 +167,11 @@ test("极简降噪收纳：统一采集截图与快捷指令按钮并转发点�
   assert.deepEqual(clicked, ["ss-cap", "dock-compact"]);
 });
 
-test("5 套高定主题皮肤全部内置浅色/深色双态护栏，绝不反色穿帮", () => {
+test("6 套高定主题皮肤全部内置浅色/深色双态护栏，绝不反色穿帮", () => {
   const mod = loadClientExports();
   const skinCss = mod.buildThemeSkinsCss();
   assert.ok(!/\bzoom\s*:/i.test(skinCss), "皮肤 CSS 严禁使用 zoom");
-  for (const skinId of ["glass-white", "warm-paper", "graphite-night", "pine-mist", "tide"]) {
+  for (const skinId of ["glass-white", "warm-paper", "graphite-night", "pine-mist", "tide", "sky"]) {
     assert.match(
       skinCss,
       new RegExp(`body:not\\(\\[data-ds-dark-theme\\]\\)\\[data-dsh-compact-skin="${skinId}"\\]`),
@@ -409,7 +409,16 @@ test("潮汐皮肤接管插件遗留变量名，图标条尾部状态位不占�
   for (const name of ["text-primary", "text-secondary", "bg-surface", "bg-elevated", "bg-hover"]) {
     assert.match(skin, new RegExp(`--dsw-alias-${name}: var\\(--dsw-alias-`));
   }
-  assert.equal((skin.match(/--dsw-alias-label-deep-diving:/g) || []).length, 2);
+  assert.equal((skin.match(/--dsw-alias-label-deep-diving:/g) || []).length, 4);
   const layout = fs.readFileSync(new URL("./client.js", import.meta.url), "utf8");
   assert.match(layout, /_panelTrailing"\] \{\s+position: absolute;/);
+});
+
+test("晴空皮肤：浮板避开抽屉与全屏右栏，选中时自动收纳输入框工具", () => {
+  const css = loadClientExports().buildThemeSkinsCss();
+  const sky = css.slice(css.indexOf("6. 晴空"));
+  assert.match(sky, /:not\(\[data-sidebar-drawer\]\) \[class\*="_centerCol"\]/);
+  assert.match(sky, /:not\(\[data-rightbar-fullscreen\]\) \[data-rightbar-col\]/);
+  assert.match(sky, /\[data-message-bubble\]/);
+  assert.match(fs.readFileSync(new URL("./client.js", import.meta.url), "utf8"), /prefs\.minimalChrome \|\| prefs\.themeSkin === "sky"/);
 });
