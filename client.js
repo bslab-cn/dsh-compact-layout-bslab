@@ -20,6 +20,7 @@ window.__ModuleLoader__.load({
     const BODY_NAV_ATTR = "data-dsh-compact-nav";
     const BODY_WIDE_ATTR = "data-dsh-compact-wide";
     const BODY_SKIN_ATTR = "data-dsh-compact-skin";
+    const BODY_DAYPART_ATTR = "data-dsh-daypart";
     const BODY_TREE_ATTR = "data-dsh-compact-tree";
     const BODY_EDITORIAL_ATTR = "data-dsh-compact-editorial";
     const BODY_COMPOSER_ATTR = "data-dsh-compact-composer";
@@ -49,7 +50,7 @@ window.__ModuleLoader__.load({
       {
         id: "warm-paper",
         label: "暖纸书房",
-        desc: "纸墨护眼 · 夜读暖胡桃",
+        desc: "暖纸与胡桃木",
         swatches: ["#faf8f4", "#f1ece3", "#b45309"],
       },
       {
@@ -61,7 +62,7 @@ window.__ModuleLoader__.load({
       {
         id: "pine-mist",
         label: "远山松烟",
-        desc: "清雅松烟青灰 · 温润玉青",
+        desc: "松烟青灰 · 玉青",
         swatches: ["#f4f7f6", "#e6eeec", "#0f766e"],
       },
       {
@@ -76,7 +77,155 @@ window.__ModuleLoader__.load({
         desc: "浮板布局 · 蓝色气泡",
         swatches: ["#d9e9ff", "#ffffff", "#1f6bff"],
       },
+      {
+        id: "wisteria",
+        label: "紫藤与白桃",
+        desc: "随时段自动换色",
+        swatches: ["#fdfafe", "#dad5ff", "#6957bc"],
+      },
     ]);
+
+    const VALID_DAYPARTS = Object.freeze(["dawn", "day", "dusk", "night"]);
+    const DAYPART_BOUNDARY_HOURS = Object.freeze([5, 9, 17, 21]);
+
+    function toValidDate(input) {
+      // 宿主和插件可能来自不同的 JS 环境，Date 不一定共享原型。
+      let stamp;
+      try {
+        stamp = typeof input === "number" ? input : Date.prototype.getTime.call(input);
+      } catch {
+        return new Date();
+      }
+      const local = new Date(stamp);
+      return Number.isFinite(local.getTime()) ? local : new Date();
+    }
+
+    /** 按本地时钟将一天分为四个时段：dawn 05–09，day 09–17，dusk 17–21，night 21–05。 */
+    function wisteriaDaypart(date = new Date()) {
+      const hour = toValidDate(date).getHours();
+      if (hour >= 5 && hour < 9) return "dawn";
+      if (hour >= 9 && hour < 17) return "day";
+      if (hour >= 17 && hour < 21) return "dusk";
+      return "night";
+    }
+
+    /** 计算距下一个时段边界的毫秒数，避免每秒轮询。 */
+    function msUntilNextDaypart(date = new Date()) {
+      const d = toValidDate(date);
+      const nowMs = d.getTime();
+      for (const hour of DAYPART_BOUNDARY_HOURS) {
+        const candidate = new Date(d.getFullYear(), d.getMonth(), d.getDate(), hour, 0, 0, 0);
+        const diff = candidate.getTime() - nowMs;
+        if (diff > 0) return diff;
+      }
+      const nextDawn = new Date(d.getFullYear(), d.getMonth(), d.getDate() + 1, DAYPART_BOUNDARY_HOURS[0], 0, 0, 0);
+      return Math.max(1, nextDawn.getTime() - nowMs);
+    }
+
+    /** 可测试的紫藤四时段时钟调度器：边界定时器 + 焦点/可见性重算，绝不每秒轮询。 */
+    function createWisteriaClockScheduler(options = {}) {
+      const nowFn = typeof options.now === "function" ? options.now : () => new Date();
+      const setTimer = typeof options.setTimeout === "function" ? options.setTimeout : setTimeout;
+      const clearTimer = typeof options.clearTimeout === "function" ? options.clearTimeout : clearTimeout;
+      const onDaypart = typeof options.onDaypart === "function" ? options.onDaypart : () => {};
+      const addListener =
+        typeof options.addListener === "function"
+          ? options.addListener
+          : (eventName, handler) => {
+              if (eventName === "visibilitychange") {
+                if (typeof document !== "undefined" && typeof document.addEventListener === "function") {
+                  document.addEventListener("visibilitychange", handler);
+                }
+              } else if (typeof window !== "undefined" && typeof window.addEventListener === "function") {
+                window.addEventListener(eventName, handler);
+              }
+            };
+      const removeListener =
+        typeof options.removeListener === "function"
+          ? options.removeListener
+          : (eventName, handler) => {
+              if (eventName === "visibilitychange") {
+                if (typeof document !== "undefined" && typeof document.removeEventListener === "function") {
+                  document.removeEventListener("visibilitychange", handler);
+                }
+              } else if (typeof window !== "undefined" && typeof window.removeEventListener === "function") {
+                window.removeEventListener(eventName, handler);
+              }
+            };
+
+      let timerId = null;
+      let active = false;
+      let lastDaypart = null;
+
+      function cancelTimer() {
+        if (timerId !== null) {
+          clearTimer(timerId);
+          timerId = null;
+        }
+      }
+
+      function scheduleNext(currentDate) {
+        cancelTimer();
+        if (!active) return;
+        const delay = msUntilNextDaypart(currentDate);
+        timerId = setTimer(() => {
+          timerId = null;
+          if (!active) return;
+          evaluate(false);
+        }, delay);
+      }
+
+      function evaluate(force) {
+        if (!active) return lastDaypart;
+        const currentDate = toValidDate(nowFn());
+        const dp = wisteriaDaypart(currentDate);
+        if (force || dp !== lastDaypart) {
+          lastDaypart = dp;
+          onDaypart(dp, currentDate);
+        }
+        scheduleNext(currentDate);
+        return dp;
+      }
+
+      const onWake = () => {
+        if (!active) return;
+        if (typeof document !== "undefined" && document.visibilityState === "hidden") return;
+        evaluate(false);
+      };
+
+      function start() {
+        if (active) return evaluate(true);
+        active = true;
+        addListener("focus", onWake);
+        addListener("pageshow", onWake);
+        addListener("visibilitychange", onWake);
+        return evaluate(true);
+      }
+
+      function sync() {
+        if (!active) return null;
+        return evaluate(true);
+      }
+
+      function stop() {
+        if (!active) return;
+        active = false;
+        cancelTimer();
+        lastDaypart = null;
+        removeListener("focus", onWake);
+        removeListener("pageshow", onWake);
+        removeListener("visibilitychange", onWake);
+      }
+
+      return {
+        start,
+        sync,
+        stop,
+        dispose: stop,
+        isRunning: () => active,
+        current: () => lastDaypart,
+      };
+    }
 
     const VALID_SKINS = Object.freeze(SKIN_CATALOG.map((s) => s.id));
     const SKIN_LABEL_MAP = Object.freeze(
@@ -115,9 +264,9 @@ window.__ModuleLoader__.load({
       };
     }
 
-    /** 晴空的输入框以收纳为前提，选中时始终启用工具箱。 */
+    /** 晴空与紫藤与白桃的输入框以收纳为前提，选中时始终启用工具箱。 */
     function usesMinimalChrome(prefs) {
-      return prefs.minimalChrome || prefs.themeSkin === "sky";
+      return prefs.minimalChrome || prefs.themeSkin === "sky" || prefs.themeSkin === "wisteria";
     }
 
     function nextMode(current) {
@@ -1600,6 +1749,746 @@ html body[data-ds-dark-theme][${BODY_SKIN_ATTR}="sky"] [class*="_brandName"] {
 html body[${BODY_SKIN_ATTR}="sky"] :is(.dfr-dock .dfr-pill--on, .dol-mini-btn.active, .dol-toast, .dge-model-card.is-selected, .dge-think-btn.is-selected, .dge-seg-btn.is-active.is-web) {
   color: var(--dsw-alias-state-success-primary);
 }
+
+/* -------- 7. 紫藤与白桃 (wisteria)：四时段淡马卡龙整窗浮板 -------- */
+/* 浅色 · 日间默认与 day（09:00–17:00，选定紫藤白桃） */
+html body:not([data-ds-dark-theme])[${BODY_SKIN_ATTR}="wisteria"],
+html body:not([data-ds-dark-theme])[${BODY_SKIN_ATTR}="wisteria"][${BODY_DAYPART_ATTR}="day"] {
+  --dsh-w-bg: #fdfafe;
+  --dsh-w-canvas: radial-gradient(circle at 88% 8%, rgba(255, 224, 210, 0.62) 0, transparent 42%), linear-gradient(155deg, #efeaff 0%, #f6f1fa 54%, #fceee8 100%);
+  --dsh-w-sidebar-bg: rgba(252, 248, 254, 0.94);
+  --dsh-w-surface: rgba(255, 255, 255, 0.88);
+  --dsh-w-surface-solid: #ffffff;
+  --dsh-w-surface-2: #f6f2fb;
+  --dsh-w-soft: rgba(105, 87, 188, 0.065);
+  --dsh-w-hover: rgba(105, 87, 188, 0.085);
+  --dsh-w-active: rgba(105, 87, 188, 0.14);
+  --dsh-w-line: rgba(105, 87, 188, 0.16);
+  --dsh-w-hairline: rgba(105, 87, 188, 0.13);
+  --dsh-w-shadow: 0 14px 34px -18px rgba(48, 48, 76, 0.22);
+  --dsh-w-text: #30304c;
+  --dsh-w-sub: #515771;
+  --dsh-w-muted: #6c708a;
+  --dsh-w-accent: #6957bc;
+  --dsh-w-link: #5f4db3;
+  --dsh-w-fill: #6957bc;
+  --dsh-w-onfill: #ffffff;
+  --dsh-w-btn-bg: #dad5ff;
+  --dsh-w-btn-hover: #ccc5ff;
+  --dsh-w-btn-fg: #30304c;
+  --dsh-w-new-bg: rgba(218, 213, 255, 0.34);
+  --dsh-w-new-hover: rgba(218, 213, 255, 0.54);
+  --dsh-w-new-border: rgba(105, 87, 188, 0.24);
+  --dsh-w-new-fg: #30304c;
+  --dsh-w-bubble-bg: #ebe6ff;
+  --dsh-w-bubble-fg: #30304c;
+  --dsh-w-wave: #8576e7;
+  --dsh-w-watermark-opacity: 0.88;
+  --dsh-w-watermark-filter: none;
+  --dsh-w-watermark-blend: multiply;
+  --dsh-w-ok: #2d7a5e;
+  --dsh-w-ok-bg: rgba(45, 122, 94, 0.1);
+  --dsh-w-todo: #7357a4;
+  --dsh-w-warn: #8a5319;
+  --dsh-w-warn-line: #c9922c;
+  --dsh-w-warn-bg: rgba(214, 158, 46, 0.13);
+  --dsh-w-info: #4b5c99;
+  --dsh-w-info-line: #6957bc;
+  --dsh-w-bad: #b8323e;
+  --dsh-w-bad-bg: rgba(184, 50, 62, 0.1);
+  --dsh-w-scroll: rgba(105, 87, 188, 0.24);
+  --dsh-w-scroll-hover: rgba(105, 87, 188, 0.38);
+  --dsh-w-code-fg: #30304c;
+  --dsh-w-code-bg: #f6f2fb;
+  --dsh-w-code-kw: #7d3fa6;
+  --dsh-w-code-str: #256f54;
+  --dsh-w-code-fn: #4e56a8;
+  --dsh-w-code-num: #9b5218;
+  --dsh-w-code-cmt: #646985;
+}
+/* 浅色 · 日出 dawn（05:00–09:00，奶白 + 微薄荷浅粉） */
+html body:not([data-ds-dark-theme])[${BODY_SKIN_ATTR}="wisteria"][${BODY_DAYPART_ATTR}="dawn"] {
+  --dsh-w-bg: #fcfbf7;
+  --dsh-w-canvas: radial-gradient(circle at 86% 6%, rgba(252, 222, 226, 0.68) 0, transparent 44%), linear-gradient(155deg, #e7f4f0 0%, #f7f6f0 56%, #fbeae9 100%);
+  --dsh-w-sidebar-bg: rgba(250, 250, 245, 0.94);
+  --dsh-w-surface: rgba(255, 254, 251, 0.88);
+  --dsh-w-surface-solid: #fffefc;
+  --dsh-w-surface-2: #f1f6f3;
+  --dsh-w-soft: rgba(76, 134, 125, 0.07);
+  --dsh-w-hover: rgba(76, 134, 125, 0.09);
+  --dsh-w-active: rgba(76, 134, 125, 0.145);
+  --dsh-w-line: rgba(76, 134, 125, 0.18);
+  --dsh-w-hairline: rgba(76, 134, 125, 0.13);
+  --dsh-w-shadow: 0 14px 34px -18px rgba(44, 53, 61, 0.2);
+  --dsh-w-text: #2c353d;
+  --dsh-w-sub: #516068;
+  --dsh-w-muted: #5e7075;
+  --dsh-w-accent: #36746e;
+  --dsh-w-link: #3f766e;
+  --dsh-w-fill: #36746e;
+  --dsh-w-onfill: #ffffff;
+  --dsh-w-btn-bg: #d4ebe5;
+  --dsh-w-btn-hover: #c3e2da;
+  --dsh-w-btn-fg: #263638;
+  --dsh-w-new-bg: rgba(212, 235, 229, 0.38);
+  --dsh-w-new-hover: rgba(212, 235, 229, 0.58);
+  --dsh-w-new-border: rgba(76, 134, 125, 0.24);
+  --dsh-w-new-fg: #263638;
+  --dsh-w-bubble-bg: #e3f2ed;
+  --dsh-w-bubble-fg: #263638;
+  --dsh-w-wave: #6ea59c;
+  --dsh-w-watermark-opacity: 0.42;
+  --dsh-w-watermark-filter: hue-rotate(-58deg) saturate(0.75);
+  --dsh-w-watermark-blend: multiply;
+  --dsh-w-todo: #5e7496;
+  --dsh-w-info: #4a6f82;
+  --dsh-w-info-line: #36746e;
+  --dsh-w-scroll: rgba(76, 134, 125, 0.24);
+  --dsh-w-scroll-hover: rgba(76, 134, 125, 0.38);
+  --dsh-w-code-fg: #2c353d;
+  --dsh-w-code-bg: #f1f6f3;
+  --dsh-w-code-fn: #3e756d;
+  --dsh-w-code-cmt: #586f71;
+}
+/* 浅色 · 傍晚 dusk（17:00–21:00，杏桃淡薰衣草） */
+html body:not([data-ds-dark-theme])[${BODY_SKIN_ATTR}="wisteria"][${BODY_DAYPART_ATTR}="dusk"] {
+  --dsh-w-bg: #fef9f6;
+  --dsh-w-canvas: radial-gradient(circle at 88% 8%, rgba(253, 214, 186, 0.72) 0, transparent 44%), linear-gradient(155deg, #f0e6f6 0%, #f8eff2 52%, #fbe4d6 100%);
+  --dsh-w-sidebar-bg: rgba(253, 247, 244, 0.94);
+  --dsh-w-surface: rgba(255, 251, 248, 0.88);
+  --dsh-w-surface-solid: #fffcfb;
+  --dsh-w-surface-2: #f9eff0;
+  --dsh-w-soft: rgba(154, 93, 123, 0.068);
+  --dsh-w-hover: rgba(154, 93, 123, 0.09);
+  --dsh-w-active: rgba(154, 93, 123, 0.145);
+  --dsh-w-line: rgba(154, 93, 123, 0.18);
+  --dsh-w-hairline: rgba(154, 93, 123, 0.13);
+  --dsh-w-shadow: 0 14px 34px -18px rgba(61, 48, 60, 0.22);
+  --dsh-w-text: #3d303c;
+  --dsh-w-sub: #675262;
+  --dsh-w-muted: #785e70;
+  --dsh-w-accent: #9a5d7b;
+  --dsh-w-link: #874d6a;
+  --dsh-w-fill: #9a5d7b;
+  --dsh-w-onfill: #ffffff;
+  --dsh-w-btn-bg: #f6d9cc;
+  --dsh-w-btn-hover: #f0cab9;
+  --dsh-w-btn-fg: #3d303c;
+  --dsh-w-new-bg: rgba(246, 217, 204, 0.4);
+  --dsh-w-new-hover: rgba(246, 217, 204, 0.6);
+  --dsh-w-new-border: rgba(154, 93, 123, 0.24);
+  --dsh-w-new-fg: #3d303c;
+  --dsh-w-bubble-bg: #f8e5dc;
+  --dsh-w-bubble-fg: #3d303c;
+  --dsh-w-wave: #b97d9a;
+  --dsh-w-watermark-opacity: 0.46;
+  --dsh-w-watermark-filter: hue-rotate(48deg) saturate(0.8);
+  --dsh-w-watermark-blend: multiply;
+  --dsh-w-todo: #8d5b86;
+  --dsh-w-info: #785584;
+  --dsh-w-info-line: #9a5d7b;
+  --dsh-w-scroll: rgba(154, 93, 123, 0.24);
+  --dsh-w-scroll-hover: rgba(154, 93, 123, 0.38);
+  --dsh-w-code-fg: #3d303c;
+  --dsh-w-code-bg: #f9eff0;
+  --dsh-w-code-fn: #884e6b;
+  --dsh-w-code-cmt: #775f6e;
+}
+/* 浅色 · 夜间 night（21:00–次日05:00，柔雾紫与蓝灰，不变黑屏） */
+html body:not([data-ds-dark-theme])[${BODY_SKIN_ATTR}="wisteria"][${BODY_DAYPART_ATTR}="night"] {
+  --dsh-w-bg: #eef0f7;
+  --dsh-w-canvas: radial-gradient(circle at 88% 8%, rgba(203, 211, 238, 0.72) 0, transparent 44%), linear-gradient(155deg, #dde2f1 0%, #e6e8f3 55%, #e4dfee 100%);
+  --dsh-w-sidebar-bg: rgba(235, 238, 246, 0.95);
+  --dsh-w-surface: rgba(246, 247, 252, 0.9);
+  --dsh-w-surface-solid: #f4f5fb;
+  --dsh-w-surface-2: #e4e7f2;
+  --dsh-w-soft: rgba(86, 99, 168, 0.075);
+  --dsh-w-hover: rgba(86, 99, 168, 0.1);
+  --dsh-w-active: rgba(86, 99, 168, 0.16);
+  --dsh-w-line: rgba(86, 99, 168, 0.2);
+  --dsh-w-hairline: rgba(86, 99, 168, 0.14);
+  --dsh-w-shadow: 0 14px 34px -18px rgba(43, 48, 72, 0.24);
+  --dsh-w-text: #2e334d;
+  --dsh-w-sub: #535975;
+  --dsh-w-muted: #5b647e;
+  --dsh-w-accent: #5663a8;
+  --dsh-w-link: #485499;
+  --dsh-w-fill: #5663a8;
+  --dsh-w-onfill: #ffffff;
+  --dsh-w-btn-bg: #d3d9f2;
+  --dsh-w-btn-hover: #c3cbea;
+  --dsh-w-btn-fg: #2b3048;
+  --dsh-w-new-bg: rgba(211, 217, 242, 0.42);
+  --dsh-w-new-hover: rgba(211, 217, 242, 0.62);
+  --dsh-w-new-border: rgba(86, 99, 168, 0.24);
+  --dsh-w-new-fg: #2b3048;
+  --dsh-w-bubble-bg: #dce0f4;
+  --dsh-w-bubble-fg: #2b3048;
+  --dsh-w-wave: #7582c4;
+  --dsh-w-watermark-opacity: 0.5;
+  --dsh-w-watermark-filter: hue-rotate(-18deg) saturate(0.82);
+  --dsh-w-watermark-blend: multiply;
+  --dsh-w-todo: #675e9d;
+  --dsh-w-info: #4b5d99;
+  --dsh-w-info-line: #5663a8;
+  --dsh-w-scroll: rgba(86, 99, 168, 0.26);
+  --dsh-w-scroll-hover: rgba(86, 99, 168, 0.4);
+  --dsh-w-code-fg: #2e334d;
+  --dsh-w-code-bg: #e4e7f2;
+  --dsh-w-code-fn: #47549a;
+  --dsh-w-code-cmt: #555e7c;
+}
+
+/* 深色 · 日间默认与 day（仅由宿主 body[data-ds-dark-theme] 控制，时段不覆盖深浅偏好） */
+html body[data-ds-dark-theme][${BODY_SKIN_ATTR}="wisteria"],
+html body[data-ds-dark-theme][${BODY_SKIN_ATTR}="wisteria"][${BODY_DAYPART_ATTR}="day"] {
+  --dsh-w-bg: #232136;
+  --dsh-w-canvas: radial-gradient(circle at 88% 8%, rgba(114, 92, 138, 0.28) 0, transparent 42%), linear-gradient(155deg, #1b1929 0%, #211e33 56%, #282034 100%);
+  --dsh-w-sidebar-bg: #1f1d30;
+  --dsh-w-surface: #2c2842;
+  --dsh-w-surface-solid: #28243d;
+  --dsh-w-surface-2: #2b2740;
+  --dsh-w-soft: rgba(218, 213, 255, 0.085);
+  --dsh-w-hover: rgba(218, 213, 255, 0.11);
+  --dsh-w-active: rgba(218, 213, 255, 0.17);
+  --dsh-w-line: rgba(218, 213, 255, 0.17);
+  --dsh-w-hairline: rgba(218, 213, 255, 0.13);
+  --dsh-w-shadow: 0 16px 38px -18px rgba(0, 0, 0, 0.56);
+  --dsh-w-text: #f3effd;
+  --dsh-w-sub: #cfc8df;
+  --dsh-w-muted: #a69fba;
+  --dsh-w-accent: #b4a6ff;
+  --dsh-w-link: #c0b4ff;
+  --dsh-w-fill: #8d7de8;
+  --dsh-w-onfill: #1b1829;
+  --dsh-w-btn-bg: #dad5ff;
+  --dsh-w-btn-hover: #e6e2ff;
+  --dsh-w-btn-fg: #28243f;
+  --dsh-w-new-bg: rgba(218, 213, 255, 0.16);
+  --dsh-w-new-hover: rgba(218, 213, 255, 0.24);
+  --dsh-w-new-border: rgba(218, 213, 255, 0.28);
+  --dsh-w-new-fg: #f3effd;
+  --dsh-w-bubble-bg: #363056;
+  --dsh-w-bubble-fg: #f3effd;
+  --dsh-w-wave: #a89bff;
+  --dsh-w-watermark-opacity: 0.42;
+  --dsh-w-watermark-filter: invert(1) hue-rotate(180deg) brightness(2.6);
+  --dsh-w-watermark-blend: screen;
+  --dsh-w-ok: #8fd7be;
+  --dsh-w-ok-bg: rgba(111, 207, 173, 0.14);
+  --dsh-w-todo: #d3b2fe;
+  --dsh-w-warn: #f4c678;
+  --dsh-w-warn-line: #d6a44e;
+  --dsh-w-warn-bg: rgba(244, 198, 120, 0.13);
+  --dsh-w-info: #a8b7f5;
+  --dsh-w-info-line: #9a8bf2;
+  --dsh-w-bad: #f6939a;
+  --dsh-w-bad-bg: rgba(246, 147, 154, 0.14);
+  --dsh-w-scroll: rgba(218, 213, 255, 0.22);
+  --dsh-w-scroll-hover: rgba(218, 213, 255, 0.36);
+  --dsh-w-code-fg: #f3effd;
+  --dsh-w-code-bg: #2b2740;
+  --dsh-w-code-kw: #d7a6ee;
+  --dsh-w-code-str: #9ad8ae;
+  --dsh-w-code-fn: #a9b8f8;
+  --dsh-w-code-num: #f0b77e;
+  --dsh-w-code-cmt: #9d96b3;
+}
+/* 深色 · 日出 dawn */
+html body[data-ds-dark-theme][${BODY_SKIN_ATTR}="wisteria"][${BODY_DAYPART_ATTR}="dawn"] {
+  --dsh-w-bg: #1f282a;
+  --dsh-w-canvas: radial-gradient(circle at 86% 6%, rgba(145, 108, 118, 0.24) 0, transparent 44%), linear-gradient(155deg, #182122 0%, #1d2429 56%, #272128 100%);
+  --dsh-w-sidebar-bg: #1b2325;
+  --dsh-w-surface: #273235;
+  --dsh-w-surface-solid: #232d30;
+  --dsh-w-surface-2: #253033;
+  --dsh-w-soft: rgba(143, 201, 190, 0.09);
+  --dsh-w-hover: rgba(143, 201, 190, 0.12);
+  --dsh-w-active: rgba(143, 201, 190, 0.18);
+  --dsh-w-line: rgba(190, 224, 218, 0.17);
+  --dsh-w-hairline: rgba(190, 224, 218, 0.13);
+  --dsh-w-text: #eef5f3;
+  --dsh-w-sub: #c2d2cf;
+  --dsh-w-muted: #93a7a3;
+  --dsh-w-accent: #8fc9be;
+  --dsh-w-link: #a2d5cb;
+  --dsh-w-fill: #6ea99f;
+  --dsh-w-onfill: #152120;
+  --dsh-w-btn-bg: #cbe6df;
+  --dsh-w-btn-hover: #dbf0ea;
+  --dsh-w-btn-fg: #1e2b2b;
+  --dsh-w-new-bg: rgba(203, 230, 223, 0.16);
+  --dsh-w-new-hover: rgba(203, 230, 223, 0.24);
+  --dsh-w-new-border: rgba(203, 230, 223, 0.28);
+  --dsh-w-new-fg: #eef5f3;
+  --dsh-w-bubble-bg: #2b3f3f;
+  --dsh-w-bubble-fg: #eef5f3;
+  --dsh-w-wave: #8fc9be;
+  --dsh-w-watermark-opacity: 0.34;
+  --dsh-w-watermark-filter: invert(1) hue-rotate(122deg) brightness(2.4);
+  --dsh-w-watermark-blend: screen;
+  --dsh-w-info-line: #8fc9be;
+  --dsh-w-scroll: rgba(190, 224, 218, 0.22);
+  --dsh-w-scroll-hover: rgba(190, 224, 218, 0.36);
+  --dsh-w-code-fg: #eef5f3;
+  --dsh-w-code-bg: #253033;
+  --dsh-w-code-fn: #8fc9be;
+  --dsh-w-code-cmt: #8da29e;
+}
+/* 深色 · 傍晚 dusk */
+html body[data-ds-dark-theme][${BODY_SKIN_ATTR}="wisteria"][${BODY_DAYPART_ATTR}="dusk"] {
+  --dsh-w-bg: #2b2129;
+  --dsh-w-canvas: radial-gradient(circle at 88% 8%, rgba(162, 108, 92, 0.28) 0, transparent 44%), linear-gradient(155deg, #211a26 0%, #281f27 56%, #312321 100%);
+  --dsh-w-sidebar-bg: #241c23;
+  --dsh-w-surface: #352933;
+  --dsh-w-surface-solid: #30252e;
+  --dsh-w-surface-2: #332730;
+  --dsh-w-soft: rgba(243, 210, 198, 0.085);
+  --dsh-w-hover: rgba(243, 210, 198, 0.115);
+  --dsh-w-active: rgba(243, 210, 198, 0.18);
+  --dsh-w-line: rgba(243, 210, 198, 0.17);
+  --dsh-w-hairline: rgba(243, 210, 198, 0.13);
+  --dsh-w-text: #f9eff2;
+  --dsh-w-sub: #dbc5cb;
+  --dsh-w-muted: #b0979e;
+  --dsh-w-accent: #e2a8ba;
+  --dsh-w-link: #eab8c7;
+  --dsh-w-fill: #c68398;
+  --dsh-w-onfill: #24171d;
+  --dsh-w-btn-bg: #f3d2c6;
+  --dsh-w-btn-hover: #f9e0d6;
+  --dsh-w-btn-fg: #312228;
+  --dsh-w-new-bg: rgba(243, 210, 198, 0.16);
+  --dsh-w-new-hover: rgba(243, 210, 198, 0.24);
+  --dsh-w-new-border: rgba(243, 210, 198, 0.28);
+  --dsh-w-new-fg: #f9eff2;
+  --dsh-w-bubble-bg: #45313c;
+  --dsh-w-bubble-fg: #f9eff2;
+  --dsh-w-wave: #e2a8ba;
+  --dsh-w-watermark-opacity: 0.36;
+  --dsh-w-watermark-filter: invert(1) hue-rotate(228deg) brightness(2.4);
+  --dsh-w-watermark-blend: screen;
+  --dsh-w-info-line: #e2a8ba;
+  --dsh-w-scroll: rgba(243, 210, 198, 0.22);
+  --dsh-w-scroll-hover: rgba(243, 210, 198, 0.36);
+  --dsh-w-code-fg: #f9eff2;
+  --dsh-w-code-bg: #332730;
+  --dsh-w-code-fn: #e5aec0;
+  --dsh-w-code-cmt: #a88f96;
+}
+/* 深色 · 夜间 night */
+html body[data-ds-dark-theme][${BODY_SKIN_ATTR}="wisteria"][${BODY_DAYPART_ATTR}="night"] {
+  --dsh-w-bg: #1e2233;
+  --dsh-w-canvas: radial-gradient(circle at 88% 8%, rgba(86, 98, 148, 0.3) 0, transparent 44%), linear-gradient(155deg, #161926 0%, #1b1f30 56%, #201d31 100%);
+  --dsh-w-sidebar-bg: #191d2c;
+  --dsh-w-surface: #262b40;
+  --dsh-w-surface-solid: #22273b;
+  --dsh-w-surface-2: #24293d;
+  --dsh-w-soft: rgba(155, 169, 238, 0.09);
+  --dsh-w-hover: rgba(155, 169, 238, 0.12);
+  --dsh-w-active: rgba(155, 169, 238, 0.185);
+  --dsh-w-line: rgba(207, 214, 245, 0.17);
+  --dsh-w-hairline: rgba(207, 214, 245, 0.13);
+  --dsh-w-text: #eef0fb;
+  --dsh-w-sub: #c3c8df;
+  --dsh-w-muted: #969cb8;
+  --dsh-w-accent: #9ba9ee;
+  --dsh-w-link: #adb9f2;
+  --dsh-w-fill: #7888d4;
+  --dsh-w-onfill: #171a29;
+  --dsh-w-btn-bg: #cfd6f5;
+  --dsh-w-btn-hover: #dde2fa;
+  --dsh-w-btn-fg: #1f2438;
+  --dsh-w-new-bg: rgba(207, 214, 245, 0.16);
+  --dsh-w-new-hover: rgba(207, 214, 245, 0.24);
+  --dsh-w-new-border: rgba(207, 214, 245, 0.28);
+  --dsh-w-new-fg: #eef0fb;
+  --dsh-w-bubble-bg: #2f3654;
+  --dsh-w-bubble-fg: #eef0fb;
+  --dsh-w-wave: #9ba9ee;
+  --dsh-w-watermark-opacity: 0.38;
+  --dsh-w-watermark-filter: invert(1) hue-rotate(162deg) brightness(2.5);
+  --dsh-w-watermark-blend: screen;
+  --dsh-w-info-line: #9ba9ee;
+  --dsh-w-scroll: rgba(207, 214, 245, 0.22);
+  --dsh-w-scroll-hover: rgba(207, 214, 245, 0.36);
+  --dsh-w-code-fg: #eef0fb;
+  --dsh-w-code-bg: #24293d;
+  --dsh-w-code-fn: #a4b2f0;
+  --dsh-w-code-cmt: #8e94b0;
+}
+
+/* 将 --dsh-w-* 完整映射到 DSH 宿主变量与代码高亮变量 */
+html body[${BODY_SKIN_ATTR}="wisteria"] {
+  --dsw-alias-bg-base: var(--dsh-w-bg);
+  --dsw-alias-bg-layer-1: var(--dsh-w-surface-solid);
+  --dsw-alias-bg-layer-2: var(--dsh-w-surface-2);
+  --dsw-alias-bg-layer-3: var(--dsh-w-surface-solid);
+  --dsw-alias-bg-overlay: var(--dsh-w-surface-2);
+  --dsw-alias-bg-module-platform: var(--dsh-w-surface-2);
+  --dsw-alias-bg-multi-select: var(--dsh-w-surface-2);
+  --dsw-alias-bg-document-preview: var(--dsh-w-surface-2);
+  --dsw-alias-border-l1: var(--dsh-w-hairline);
+  --dsw-alias-border-l2: var(--dsh-w-line);
+  --dsw-alias-border-l2-darkmode-thin: var(--dsh-w-line);
+  --dsw-alias-border-l3: var(--dsh-w-line);
+  --dsw-alias-border-l4: var(--dsh-w-accent);
+  --dsw-alias-label-primary: var(--dsh-w-text);
+  --dsw-alias-label-primary-dimmed: var(--dsh-w-text);
+  --dsw-alias-label-primary-bluish: var(--dsh-w-text);
+  --dsw-alias-label-secondary: var(--dsh-w-sub);
+  --dsw-alias-label-tertiary: var(--dsh-w-muted);
+  --dsw-alias-label-caption: var(--dsh-w-muted);
+  --dsw-alias-label-primary-foreground: var(--dsh-w-btn-fg);
+  --dsw-alias-label-primary-inverted: var(--dsh-w-bg);
+  --dsw-alias-menu-icon: var(--dsh-w-sub);
+  --dsw-alias-brand-primary: var(--dsh-w-accent);
+  --dsw-alias-brand-text: var(--dsh-w-accent);
+  --dsw-alias-brand-primary-new-colorprimary-new-color: var(--dsh-w-accent);
+  --dsw-alias-link: var(--dsh-w-link);
+  --dsw-alias-label-deep-diving: var(--dsh-w-accent);
+  --dsw-alias-label-deep-diving-shimmer: var(--dsh-w-btn-bg);
+  --dsw-alias-button-primary-fill: var(--dsh-w-btn-bg);
+  --dsw-alias-button-primary-hover: var(--dsh-w-btn-hover);
+  --dsw-alias-button-primary-dimmed: var(--dsh-w-soft);
+  --dsw-alias-button-info-fill: var(--dsh-w-btn-bg);
+  --dsw-alias-button-info-hover: var(--dsh-w-btn-hover);
+  --dsw-alias-button-elevated-fill: var(--dsh-w-surface-solid);
+  --dsw-alias-button-floating-fill: var(--dsh-w-surface-solid);
+  --dsw-alias-button-floating-hover: var(--dsh-w-hover);
+  --dsw-alias-button-ghost-active-fill: var(--dsh-w-active);
+  --dsw-alias-button-ghost-active-hover: var(--dsh-w-active);
+  --dsw-alias-button-ghost-active-border: var(--dsh-w-line);
+  --dsw-alias-card-fill: var(--dsh-w-surface-2);
+  --dsw-alias-card-fill-hover: var(--dsh-w-soft);
+  --dsw-alias-interactive-bg-hover: var(--dsh-w-hover);
+  --dsw-alias-interactive-bg-active: var(--dsh-w-active);
+  --dsw-alias-interactive-bg-hover-solid: var(--dsh-w-surface-2);
+  --dsw-alias-markdown-code-block: var(--dsh-w-code-bg);
+  --dsw-alias-markdown-code-block-banner: var(--dsh-w-code-bg);
+  --dsw-alias-markdown-inline-code: var(--dsh-w-soft);
+  --dsw-alias-markdown-citation: var(--dsh-w-soft);
+  --dsw-alias-markdown-tag: var(--dsh-w-soft);
+  --dsw-alias-markdown-placeholder: var(--dsh-w-surface-2);
+  --dsw-alias-state-business-primary: var(--dsh-w-accent);
+  --dsw-alias-state-business-tertiary: var(--dsh-w-soft);
+  --dsw-alias-state-success-primary: var(--dsh-w-ok);
+  --dsw-alias-state-success-tertiary: var(--dsh-w-ok-bg);
+  --dsw-alias-state-warn-label: var(--dsh-w-warn);
+  --dsw-alias-state-warn-primary: var(--dsh-w-warn-line);
+  --dsw-alias-state-warn-tertiary: var(--dsh-w-warn-bg);
+  --dsw-alias-state-error-primary: var(--dsh-w-bad);
+  --dsw-alias-state-error-secondary: var(--dsh-w-bad);
+  --dsw-alias-code-diff-added: var(--dsh-w-ok-bg);
+  --dsw-alias-code-diff-deleted: var(--dsh-w-bad-bg);
+  --dsw-alias-file-diff-added-bg: var(--dsh-w-ok-bg);
+  --dsw-alias-file-diff-added-gutter: var(--dsh-w-ok-bg);
+  --dsw-alias-file-diff-added-marker: var(--dsh-w-ok);
+  --dsw-alias-file-diff-deleted-bg: var(--dsh-w-bad-bg);
+  --dsw-alias-file-diff-deleted-gutter: var(--dsh-w-bad-bg);
+  --dsw-alias-file-diff-deleted-marker: var(--dsh-w-bad);
+  --dsw-alias-scrollbar-bg-l1: var(--dsh-w-scroll);
+  --dsw-alias-scrollbar-bg-l2: var(--dsh-w-scroll);
+  --dsw-alias-scrollbar-hover-l1: var(--dsh-w-scroll-hover);
+  --dsw-alias-scrollbar-hover-l2: var(--dsh-w-scroll-hover);
+  --dsw-specific-bubble: var(--dsh-w-bubble-bg);
+  --dsw-specific-bubble-highlight: var(--dsh-w-active);
+  --dsw-specific-input-major: var(--dsh-w-surface-solid);
+  --dsw-specific-selector: var(--dsh-w-surface-2);
+  --dsw-specific-tip: var(--dsh-w-surface-2);
+  --dsw-specific-sidebar-fill: var(--dsh-w-sidebar-bg);
+  --dsw-specific-sidebar-tint: var(--dsh-w-sidebar-bg);
+  --dsw-specific-sidebar-wash-top: transparent;
+  --dsw-specific-sidebar-wash-bottom: transparent;
+  --dsw-specific-menu: var(--dsh-w-surface);
+  --dsw-menu-surface-fill: var(--dsh-w-surface);
+  --dsw-alias-menu-group-header-fill: var(--dsh-w-surface-solid);
+  --dsw-specific-sidebar-nav-item-active: var(--dsh-w-active);
+  --dsw-specific-sidebar-nav-item-active-accent: var(--dsh-w-active);
+  --shiki-foreground: var(--dsh-w-code-fg);
+  --shiki-background: var(--dsh-w-code-bg);
+  --shiki-token-constant: var(--dsh-w-code-num);
+  --shiki-token-string: var(--dsh-w-code-str);
+  --shiki-token-string-expression: var(--dsh-w-code-str);
+  --shiki-token-comment: var(--dsh-w-code-cmt);
+  --shiki-token-keyword: var(--dsh-w-code-kw);
+  --shiki-token-parameter: var(--dsh-w-code-num);
+  --shiki-token-function: var(--dsh-w-code-fn);
+  --shiki-token-punctuation: var(--dsh-w-sub);
+  --shiki-token-link: var(--dsh-w-link);
+  --dsw-alias-text-primary: var(--dsw-alias-label-primary);
+  --dsw-alias-text-secondary: var(--dsw-alias-label-secondary);
+  --dsw-alias-text-tertiary: var(--dsw-alias-label-tertiary);
+  --dsw-alias-bg-primary: var(--dsw-alias-bg-base);
+  --dsw-alias-bg-elevated: var(--dsw-alias-bg-layer-1);
+  --dsw-alias-bg-surface: var(--dsw-alias-bg-layer-1);
+  --dsw-alias-bg-secondary: var(--dsw-alias-interactive-bg-hover);
+  --dsw-alias-bg-subtle: var(--dsw-alias-bg-layer-2);
+  --dsw-alias-bg-hover: var(--dsw-alias-interactive-bg-active);
+  --dsw-alias-bg-l1: var(--dsw-alias-bg-layer-1);
+  --dsw-alias-bg-l2: var(--dsw-alias-bg-layer-2);
+  --dsw-alias-state-warning-primary: var(--dsw-alias-state-warn-label);
+  --dsw-alias-state-danger-primary: var(--dsw-alias-state-error-primary);
+  --dsh-w-gap: 9px;
+  --dsh-w-radius: 20px;
+}
+
+/* 浮板布局：沿用 sky 的圆角、间隙和舒适度，但全部走 --dsh-w-* 变量 */
+html body[${BODY_SKIN_ATTR}="wisteria"] [class*="_frame"][style*="grid-template-columns"] {
+  background: var(--dsh-w-canvas);
+}
+html body[${BODY_SKIN_ATTR}="wisteria"] [class*="_frame"][style*="grid-template-columns"]:not([data-sidebar-drawer]) [class*="_centerCol"] {
+  margin: var(--dsh-w-gap);
+  border: 0;
+  border-radius: var(--dsh-w-radius);
+  background: var(--dsh-w-bg);
+  box-shadow: var(--dsh-w-shadow), inset 0 0 0 1px var(--dsh-w-hairline);
+}
+html body[${BODY_SKIN_ATTR}="wisteria"] [class*="_frame"][style*="grid-template-columns"]:not([data-sidebar-drawer]):not([data-sidebar-collapsed]) [class*="_centerCol"] {
+  margin-left: calc(var(--dsh-w-gap) / 2);
+}
+html body[${BODY_SKIN_ATTR}="wisteria"] [class*="_frame"][style*="grid-template-columns"]:not([data-sidebar-drawer]):not([data-sidebar-collapsed]) [class*="_sidebarCol"] {
+  margin: var(--dsh-w-gap) calc(var(--dsh-w-gap) / 2) var(--dsh-w-gap) var(--dsh-w-gap);
+  border: 0;
+  border-radius: var(--dsh-w-radius);
+  background: var(--dsh-w-sidebar-bg);
+  box-shadow: var(--dsh-w-shadow), inset 0 0 0 1px var(--dsh-w-hairline);
+}
+html body[${BODY_SKIN_ATTR}="wisteria"] [class*="_frame"][style*="grid-template-columns"]:not([data-sidebar-drawer])[data-sidebar-collapsed] [class*="_sidebarCol"],
+html body[${BODY_SKIN_ATTR}="wisteria"] [class*="_frame"][style*="grid-template-columns"]:not([data-sidebar-drawer])[data-sidebar-collapsed] [class*="_sidebarCol"] > [class*="_root"],
+html body[${BODY_SKIN_ATTR}="wisteria"] [class*="_frame"][style*="grid-template-columns"]:not([data-sidebar-drawer])[data-sidebar-collapsed] [class*="_sidebarCol"] [class*="_collapsed"] {
+  border: 0;
+  background: transparent;
+}
+html body[${BODY_SKIN_ATTR}="wisteria"] [class*="_frame"][style*="grid-template-columns"]:not([data-sidebar-drawer]):not([data-rightbar-collapsed]):not([data-rightbar-fullscreen]) [class*="_centerCol"] {
+  margin-right: calc(var(--dsh-w-gap) / 2);
+}
+html body[${BODY_SKIN_ATTR}="wisteria"] [class*="_frame"][style*="grid-template-columns"]:not([data-sidebar-drawer]):not([data-rightbar-collapsed]):not([data-rightbar-fullscreen]) [data-rightbar-col] {
+  margin: var(--dsh-w-gap) var(--dsh-w-gap) var(--dsh-w-gap) calc(var(--dsh-w-gap) / 2);
+  background: transparent;
+}
+html body[${BODY_SKIN_ATTR}="wisteria"] [class*="_frame"][style*="grid-template-columns"]:not([data-sidebar-drawer]):not([data-rightbar-collapsed]):not([data-rightbar-fullscreen]) [data-rightbar-col] [style*="--dsh-sidebar-right-panel-width"] {
+  width: 100% !important;
+  border-radius: var(--dsh-w-radius);
+  background: var(--dsh-w-bg);
+  box-shadow: var(--dsh-w-shadow), inset 0 0 0 1px var(--dsh-w-hairline);
+}
+html body[${BODY_SKIN_ATTR}="wisteria"] [class*="_frame"][style*="grid-template-columns"]:not([data-sidebar-drawer]):not([data-rightbar-collapsed]):not([data-rightbar-fullscreen]) [data-rightbar-col] [class*="_tabCell"]:first-child [class*="_tabHost"][class*="_pane"] {
+  border-left: 0;
+}
+html body[${BODY_SKIN_ATTR}="wisteria"] [class*="_frame"][style*="grid-template-columns"]:not([data-sidebar-drawer]):not([data-sidebar-collapsed]) [class*="_sidebarCol"] > [class*="_root"],
+html body[${BODY_SKIN_ATTR}="wisteria"] [class*="_frame"][style*="grid-template-columns"]:not([data-sidebar-drawer]):not([data-sidebar-collapsed]) [class*="_sidebarCol"] > [data-slot] > [class*="_root"] {
+  width: 100% !important;
+}
+
+/* 侧栏：新会话按钮弱紫表面 + 细线深字，视觉弱于发送按钮；避免亮蓝白大块 */
+html body[${BODY_SKIN_ATTR}="wisteria"] [class*="_sidebarCol"] [class*="_root"]:not([class*="_collapsed"]) button[class*="_newSession"] {
+  height: 36px;
+  border: 1px solid var(--dsh-w-new-border);
+  border-radius: 13px;
+  background: var(--dsh-w-new-bg);
+  color: var(--dsh-w-new-fg);
+  font-weight: 560;
+  box-shadow: none;
+}
+html body[${BODY_SKIN_ATTR}="wisteria"] [class*="_sidebarCol"] [class*="_root"]:not([class*="_collapsed"]) button[class*="_newSession"]:hover {
+  background: var(--dsh-w-new-hover);
+  border-color: color-mix(in srgb, var(--dsh-w-accent) 36%, transparent);
+}
+html body[${BODY_SKIN_ATTR}="wisteria"] [class*="_sidebarCol"] button[class*="_newSession"] :is(span, svg, kbd) {
+  color: inherit;
+}
+html body[${BODY_SKIN_ATTR}="wisteria"] [class*="_sidebarCol"] [class*="_newSessionRow"] {
+  height: auto;
+  padding-block: 4px 6px;
+}
+html body[${BODY_SKIN_ATTR}="wisteria"][${BODY_MODE_ATTR}="compact"] [class*="_sessionRow"] {
+  height: 32px;
+  border-radius: 11px;
+}
+html body[${BODY_SKIN_ATTR}="wisteria"][${BODY_MODE_ATTR}="compact"] [class*="_projectRow"] {
+  height: 30px;
+}
+html body[${BODY_SKIN_ATTR}="wisteria"] [class*="_projectRow"] [class*="_title"] {
+  color: var(--dsh-w-muted);
+  font-weight: 620;
+}
+html body[${BODY_SKIN_ATTR}="wisteria"] [class*="_sessionRow"]:hover {
+  background: var(--dsh-w-hover);
+}
+html body[${BODY_SKIN_ATTR}="wisteria"] [class*="_sessionRow"][aria-selected="true"] {
+  border-color: transparent;
+  background: var(--dsh-w-active);
+  box-shadow: inset 0 0 0 1px var(--dsh-w-hairline);
+}
+html body[${BODY_SKIN_ATTR}="wisteria"] [class*="_sessionRow"][aria-selected="true"] [class*="_title"] {
+  color: var(--dsh-w-accent);
+  font-weight: 560;
+}
+html body[${BODY_SKIN_ATTR}="wisteria"] [class*="_sessionRow"]::before,
+html body[${BODY_SKIN_ATTR}="wisteria"] [class*="_sessionRow"][aria-selected="true"]::before {
+  display: none;
+}
+html body[${BODY_SKIN_ATTR}="wisteria"] [class*="_sessionRow"][aria-selected="true"] [class*="_time"] {
+  color: var(--dsh-w-sub);
+  opacity: 1;
+}
+
+/* 顶栏与胶囊页签 */
+html body[${BODY_SKIN_ATTR}="wisteria"] [data-phase] header[class*="_header"] {
+  border-bottom-color: transparent;
+  background: transparent;
+  backdrop-filter: none;
+}
+html body[${BODY_SKIN_ATTR}="wisteria"] [data-phase] header[class*="_header"] [class*="_crumbCurrent"] {
+  font-size: 17px;
+  font-weight: 650;
+  color: var(--dsh-w-text);
+}
+html body[${BODY_SKIN_ATTR}="wisteria"] [data-phase] [class*="_viewTabs"] {
+  gap: 20px;
+}
+html body[${BODY_SKIN_ATTR}="wisteria"] [data-phase] [class*="_viewTabs"] > button[class*="_tab"] {
+  min-height: 26px;
+  margin-top: -4px;
+  padding-block: 5px;
+  border-radius: 9px;
+  color: var(--dsh-w-sub);
+}
+html body[${BODY_SKIN_ATTR}="wisteria"] [data-phase] [class*="_viewTabs"] > button[class*="_tab"]:hover {
+  background: var(--dsh-w-hover);
+  color: var(--dsh-w-text);
+}
+html body[${BODY_SKIN_ATTR}="wisteria"] [data-phase] [class*="_viewTabs"] > button[class*="_tab"]::after {
+  display: none;
+}
+html body[${BODY_SKIN_ATTR}="wisteria"] [data-phase] [class*="_viewTabs"] > button[class*="_tabActive"] {
+  background: var(--dsh-w-active);
+  color: var(--dsh-w-accent);
+}
+
+/* 提问气泡与链接：浅马卡龙底 + 深字，清晰柔和 */
+html body[${BODY_SKIN_ATTR}="wisteria"] [data-message-bubble] {
+  padding: 11px 18px;
+  border: 1px solid var(--dsh-w-line);
+  border-radius: 20px 20px 6px 20px;
+  background: var(--dsh-w-bubble-bg);
+  color: var(--dsh-w-bubble-fg);
+  box-shadow: 0 6px 18px -14px rgba(48, 48, 76, 0.25);
+}
+html body[${BODY_SKIN_ATTR}="wisteria"] [data-message-bubble] :is(span, p, li, strong) {
+  color: inherit;
+}
+html body[${BODY_SKIN_ATTR}="wisteria"] [data-message-bubble] a {
+  color: var(--dsh-w-link);
+}
+html body[${BODY_SKIN_ATTR}="wisteria"] [data-message-bubble] code {
+  background: var(--dsh-w-soft);
+}
+html body[${BODY_SKIN_ATTR}="wisteria"] [data-message-bubble] ::selection {
+  background: var(--dsh-w-btn-bg);
+  color: var(--dsh-w-btn-fg);
+}
+html body[${BODY_SKIN_ATTR}="wisteria"] [data-phase] [class*="_body"] a {
+  color: var(--dsh-w-link);
+}
+
+/* 步骤标志：柔和低饱和语义色卡片 */
+html body[${BODY_SKIN_ATTR}="wisteria"] [data-process-activity] {
+  --dsh-w-step-fg: var(--dsh-w-info);
+  --dsh-w-step-bg: var(--dsh-w-soft);
+  min-height: 34px;
+  margin-block: 3px;
+  padding: 6px 14px 6px 10px;
+  border-radius: 12px;
+  background: var(--dsh-w-step-bg);
+  color: var(--dsh-w-sub);
+}
+html body[${BODY_SKIN_ATTR}="wisteria"] [data-process-activity]:hover {
+  background: var(--dsh-w-hover);
+}
+html body[${BODY_SKIN_ATTR}="wisteria"] [data-process-activity] [data-step-process-icon] {
+  color: var(--dsh-w-step-fg);
+}
+html body[${BODY_SKIN_ATTR}="wisteria"] [data-process-activity="commands"] {
+  --dsh-w-step-fg: var(--dsh-w-warn);
+  --dsh-w-step-bg: var(--dsh-w-warn-bg);
+}
+html body[${BODY_SKIN_ATTR}="wisteria"] [data-process-activity="thinking"] {
+  --dsh-w-step-fg: var(--dsh-w-accent);
+  --dsh-w-step-bg: var(--dsh-w-soft);
+}
+html body[${BODY_SKIN_ATTR}="wisteria"] [data-process-activity*="edit"],
+html body[${BODY_SKIN_ATTR}="wisteria"] [data-process-activity*="write"],
+html body[${BODY_SKIN_ATTR}="wisteria"] [data-process-activity*="file"] {
+  --dsh-w-step-fg: var(--dsh-w-ok);
+  --dsh-w-step-bg: var(--dsh-w-ok-bg);
+}
+
+/* 正文、设置、预览与代码块基底 */
+html body[${BODY_SKIN_ATTR}="wisteria"] [data-phase] [class*="_body"] :is(h2, h3) {
+  padding-left: 0;
+  border-left: 0;
+}
+html body[${BODY_SKIN_ATTR}="wisteria"] [data-phase] [class*="_body"] :is(table, pre) {
+  border-radius: 14px;
+  background: var(--dsh-w-code-bg);
+  border-color: var(--dsh-w-hairline);
+}
+html body[${BODY_SKIN_ATTR}="wisteria"] [data-conversation-content]:has([data-session-panel-probe]:only-child) {
+  --dsh-chat-end-inset: 0px;
+}
+
+/* 输入框与主发送按钮：发送用实心淡紫按钮 + 深字，清晰强于新会话 */
+html body[${BODY_SKIN_ATTR}="wisteria"] [data-composer-card] {
+  border-radius: 24px;
+  background: var(--dsh-w-surface-solid);
+  backdrop-filter: none;
+  box-shadow: var(--dsh-w-shadow), 0 0 0 1px var(--dsh-w-line);
+}
+html body[${BODY_SKIN_ATTR}="wisteria"] [data-composer-card]:focus-within {
+  box-shadow: var(--dsh-w-shadow), 0 0 0 2px var(--dsh-w-accent);
+}
+html body[${BODY_SKIN_ATTR}="wisteria"] [data-composer-card] button[type="submit"],
+html body[${BODY_SKIN_ATTR}="wisteria"] [data-composer-card] button[data-send-button],
+html body[${BODY_SKIN_ATTR}="wisteria"] [data-composer-card] button[aria-label*="发送"] {
+  background: var(--dsh-w-btn-bg);
+  color: var(--dsh-w-btn-fg);
+  border: 1px solid color-mix(in srgb, var(--dsh-w-accent) 22%, transparent);
+}
+html body[${BODY_SKIN_ATTR}="wisteria"] [data-composer-card] button[type="submit"]:hover,
+html body[${BODY_SKIN_ATTR}="wisteria"] [data-composer-card] button[data-send-button]:hover,
+html body[${BODY_SKIN_ATTR}="wisteria"] [data-composer-card] button[aria-label*="发送"]:hover {
+  background: var(--dsh-w-btn-hover);
+}
+
+/* 弹层、菜单、工具箱、焦点与滚动条 */
+html body[${BODY_SKIN_ATTR}="wisteria"] :is([role="dialog"], [role="menu"], [role="listbox"], .dcl-tools-popover) {
+  background: var(--dsh-w-surface-solid);
+  border-color: var(--dsh-w-line);
+  color: var(--dsh-w-text);
+  box-shadow: var(--dsh-w-shadow);
+}
+html body[${BODY_SKIN_ATTR}="wisteria"] :is(button, a, input, textarea, select, [tabindex]):focus-visible {
+  outline: 2px solid var(--dsh-w-accent);
+  outline-offset: 2px;
+}
+html body[${BODY_SKIN_ATTR}="wisteria"] ::-webkit-scrollbar-thumb {
+  background: var(--dsh-w-scroll);
+  border-radius: 999px;
+}
+html body[${BODY_SKIN_ATTR}="wisteria"] ::-webkit-scrollbar-thumb:hover {
+  background: var(--dsh-w-scroll-hover);
+}
+html body[${BODY_SKIN_ATTR}="wisteria"] ::-webkit-scrollbar-track {
+  background: transparent;
+}
+html body[${BODY_SKIN_ATTR}="wisteria"] :is(.dfr-dock .dfr-pill--on, .dol-mini-btn.active, .dol-toast, .dge-model-card.is-selected, .dge-think-btn.is-selected, .dge-seg-btn.is-active.is-web) {
+  color: var(--dsh-w-ok);
+}
+html body[${BODY_SKIN_ATTR}="wisteria"] [class*="_brandName"] {
+  --dsw-alias-label-primary-foreground: var(--dsh-w-btn-fg);
+}
 `;
     }
 
@@ -1614,6 +2503,7 @@ html body[${BODY_SKIN_ATTR}="sky"] :is(.dfr-dock .dfr-pill--on, .dol-mini-btn.ac
 }
 .dcl-head {
   display: flex;
+  flex-wrap: wrap;
   align-items: flex-start;
   justify-content: space-between;
   gap: 16px;
@@ -1623,7 +2513,7 @@ html body[${BODY_SKIN_ATTR}="sky"] :is(.dfr-dock .dfr-pill--on, .dol-mini-btn.ac
   flex-direction: column;
   gap: 4px;
   min-width: 0;
-  flex: 1;
+  flex: 1 1 180px;
 }
 .dcl-title {
   color: var(--dsw-alias-label-primary, inherit);
@@ -1633,11 +2523,6 @@ html body[${BODY_SKIN_ATTR}="sky"] :is(.dfr-dock .dfr-pill--on, .dol-mini-btn.ac
 }
 .dcl-desc {
   color: var(--dsw-alias-label-secondary, rgba(127, 127, 127, 0.9));
-  font-size: var(--dsw-font-xxs-12-font-size, 12px);
-  line-height: var(--dsw-font-xxs-12-line-height, 18px);
-}
-.dcl-status {
-  color: var(--dsw-alias-state-business-primary, #3b82f6);
   font-size: var(--dsw-font-xxs-12-font-size, 12px);
   line-height: var(--dsw-font-xxs-12-line-height, 18px);
 }
@@ -1841,7 +2726,7 @@ html body[${BODY_SKIN_ATTR}="sky"] :is(.dfr-dock .dfr-pill--on, .dol-mini-btn.ac
       return el;
     }
 
-    function syncBodyAttributes(doc, prefs) {
+    function syncBodyAttributes(doc, prefs, daypart) {
       if (!doc || !doc.body) return;
       const setOrRemove = (attr, value) => {
         if (value) doc.body.setAttribute(attr, value);
@@ -1859,6 +2744,12 @@ html body[${BODY_SKIN_ATTR}="sky"] :is(.dfr-dock .dfr-pill--on, .dol-mini-btn.ac
       }
 
       setOrRemove(BODY_SKIN_ATTR, prefs.themeSkin === "native" ? "" : prefs.themeSkin);
+      if (prefs.themeSkin === "wisteria") {
+        const dp = VALID_DAYPARTS.includes(daypart) ? daypart : wisteriaDaypart(new Date());
+        doc.body.setAttribute(BODY_DAYPART_ATTR, dp);
+      } else {
+        doc.body.removeAttribute(BODY_DAYPART_ATTR);
+      }
       setOrRemove(BODY_TREE_ATTR, prefs.sidebarTree ? "1" : "");
       setOrRemove(BODY_EDITORIAL_ATTR, prefs.editorialRead ? "1" : "");
       setOrRemove(BODY_COMPOSER_ATTR, prefs.floatingComposer ? "1" : "");
@@ -2175,6 +3066,12 @@ html body[${BODY_SKIN_ATTR}="sky"] :is(.dfr-dock .dfr-pill--on, .dol-mini-btn.ac
         let copySyncTimer = null;
         let prefs = loadStoredPrefs(config);
         const listeners = new Set();
+        const wisteriaClock = createWisteriaClockScheduler({
+          onDaypart: (dp) => {
+            if (disposed || prefs.themeSkin !== "wisteria") return;
+            syncBodyAttributes(document, prefs, dp);
+          },
+        });
 
         ensureStyleTag(document, LAYOUT_STYLE_ID, buildLayoutCss());
         ensureStyleTag(document, SKIN_STYLE_ID, buildThemeSkinsCss());
@@ -2231,7 +3128,12 @@ html body[${BODY_SKIN_ATTR}="sky"] :is(.dfr-dock .dfr-pill--on, .dol-mini-btn.ac
         function applyNow() {
           if (disposed) return;
           ensureZenPill();
-          syncBodyAttributes(document, prefs);
+          if (prefs.themeSkin === "wisteria") {
+            wisteriaClock.start();
+          } else {
+            wisteriaClock.stop();
+            syncBodyAttributes(document, prefs);
+          }
           syncPanelButtonTitles(document, prefs.mode !== "off" && prefs.navIconStrip);
           syncBlockquoteCopyButtons(document, () => showToast("已复制整段内容"));
         }
@@ -2541,13 +3443,12 @@ html body[${BODY_SKIN_ATTR}="sky"] :is(.dfr-dock .dfr-pill--on, .dol-mini-btn.ac
                   h(
                     "div",
                     { className: "dcl-meta" },
-                    h("div", { className: "dcl-title" }, "DSH 美学与高密度排版控制台"),
+                    h("div", { className: "dcl-title", title: snap.summary }, "主题与排版"),
                     h(
                       "div",
                       { className: "dcl-desc" },
-                      "热切换无需重启 · 快捷键：⌥⌘L 切密度 / ⌥⌘Z 禅意专注",
+                      "⌥⌘L 切换密度　⌥⌘Z 切换专注",
                     ),
-                    h("div", { className: "dcl-status" }, `当前：${snap.summary}`),
                   ),
                   h(
                     "div",
@@ -2559,6 +3460,7 @@ html body[${BODY_SKIN_ATTR}="sky"] :is(.dfr-dock .dfr-pill--on, .dol-mini-btn.ac
                           key: m.id,
                           type: "button",
                           className: "dcl-seg-btn",
+                          "aria-pressed": snap.prefs.mode === m.id,
                           "data-active": snap.prefs.mode === m.id ? "1" : "0",
                           onClick: () => updatePrefs({ mode: m.id }),
                         },
@@ -2569,7 +3471,7 @@ html body[${BODY_SKIN_ATTR}="sky"] :is(.dfr-dock .dfr-pill--on, .dol-mini-btn.ac
                 ),
                 h(
                   "div",
-                  { className: "dcl-skin-grid", role: "radiogroup", "aria-label": "主题皮肤" },
+                  { className: "dcl-skin-grid", role: "group", "aria-label": "主题皮肤" },
                   ...SKIN_CATALOG.map((skin) =>
                     h(
                       "button",
@@ -2577,6 +3479,7 @@ html body[${BODY_SKIN_ATTR}="sky"] :is(.dfr-dock .dfr-pill--on, .dol-mini-btn.ac
                         key: skin.id,
                         type: "button",
                         className: "dcl-skin-card",
+                        "aria-pressed": snap.prefs.themeSkin === skin.id,
                         "data-active": snap.prefs.themeSkin === skin.id ? "1" : "0",
                         onClick: () =>
                           updatePrefs({ themeSkin: skin.id }, `已切换皮肤：${skin.label}`),
@@ -2643,6 +3546,7 @@ html body[${BODY_SKIN_ATTR}="sky"] :is(.dfr-dock .dfr-pill--on, .dol-mini-btn.ac
           if (toastTimer) clearTimeout(toastTimer);
           if (titleSyncTimer) clearTimeout(titleSyncTimer);
           if (copySyncTimer) clearTimeout(copySyncTimer);
+          wisteriaClock.stop();
           domObserver?.disconnect?.();
           document.removeEventListener("keydown", onKeyDown, true);
           try {
@@ -2660,6 +3564,7 @@ html body[${BODY_SKIN_ATTR}="sky"] :is(.dfr-dock .dfr-pill--on, .dol-mini-btn.ac
             BODY_NAV_ATTR,
             BODY_WIDE_ATTR,
             BODY_SKIN_ATTR,
+            BODY_DAYPART_ATTR,
             BODY_TREE_ATTR,
             BODY_EDITORIAL_ATTR,
             BODY_COMPOSER_ATTR,
@@ -2691,6 +3596,10 @@ html body[${BODY_SKIN_ATTR}="sky"] :is(.dfr-dock .dfr-pill--on, .dol-mini-btn.ac
     exports.inject = inject;
     exports.apply = apply;
     exports.SKIN_CATALOG = SKIN_CATALOG;
+    exports.VALID_DAYPARTS = VALID_DAYPARTS;
+    exports.wisteriaDaypart = wisteriaDaypart;
+    exports.msUntilNextDaypart = msUntilNextDaypart;
+    exports.createWisteriaClockScheduler = createWisteriaClockScheduler;
     exports.normalizePrefs = normalizePrefs;
     exports.nextMode = nextMode;
     exports.describeStatus = describeStatus;

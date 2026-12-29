@@ -10,6 +10,7 @@ export const VALID_SKINS = Object.freeze([
   "pine-mist",
   "tide",
   "sky",
+  "wisteria",
 ]);
 
 export const DEFAULT_CONFIG = Object.freeze({

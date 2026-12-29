@@ -45,7 +45,8 @@ function loadClientExports() {
 
 test("服务端配置标准化：支持全部 v0.2 美学参数与非法值回落", () => {
   assert.equal(serverName, "dsh-compact-layout-bslab");
-  assert.equal(VALID_SKINS.length, 7);
+  assert.equal(VALID_SKINS.length, 8);
+  assert.equal(normalizeCompactLayoutConfig({ themeSkin: "wisteria" }).themeSkin, "wisteria");
   assert.deepEqual(normalizeCompactLayoutConfig({}), {
     enabled: true,
     mode: "compact",
@@ -76,7 +77,7 @@ test("服务端配置标准化：支持全部 v0.2 美学参数与非法值回�
 test("客户端偏好标准化、色卡清单与三档密度循环", () => {
   const mod = loadClientExports();
   assert.equal(mod.name, "dsh-compact-layout-bslab");
-  assert.equal(mod.SKIN_CATALOG.length, 7);
+  assert.equal(mod.SKIN_CATALOG.length, 8);
   for (const skin of mod.SKIN_CATALOG) {
     assert.equal(skin.swatches.length, 3, `${skin.id} 必须提供 3 枚预览色块`);
   }
@@ -171,7 +172,7 @@ test("6 套高定主题皮肤全部内置浅色/深色双态护栏，绝不反�
   const mod = loadClientExports();
   const skinCss = mod.buildThemeSkinsCss();
   assert.ok(!/\bzoom\s*:/i.test(skinCss), "皮肤 CSS 严禁使用 zoom");
-  for (const skinId of ["glass-white", "warm-paper", "graphite-night", "pine-mist", "tide", "sky"]) {
+  for (const skinId of ["glass-white", "warm-paper", "graphite-night", "pine-mist", "tide", "sky", "wisteria"]) {
     assert.match(
       skinCss,
       new RegExp(`body:not\\(\\[data-ds-dark-theme\\]\\)\\[data-dsh-compact-skin="${skinId}"\\]`),
@@ -391,7 +392,9 @@ test("classifyLayoutMutations 在流式吐字与自有按钮变更下零触发�
 
 test("潮汐皮肤：深浅两态覆盖同一组变量，服务端与客户端清单一致", () => {
   const mod = loadClientExports();
-  assert.deepEqual([...mod.VALID_SKINS ?? mod.SKIN_CATALOG.map((s) => s.id)], [...VALID_SKINS]);
+  const clientIds = [...(mod.VALID_SKINS ?? mod.SKIN_CATALOG.map((s) => s.id))];
+  assert.deepEqual(clientIds, [...VALID_SKINS]);
+  assert.ok(clientIds.includes("wisteria"), "客户端皮肤清单应新增 wisteria");
   const css = mod.buildThemeSkinsCss();
   const names = (scheme) => {
     const start = css.indexOf(`html body${scheme}[data-dsh-compact-skin="tide"] {`);
@@ -409,18 +412,203 @@ test("潮汐皮肤接管插件遗留变量名，图标条尾部状态位不占�
   for (const name of ["text-primary", "text-secondary", "bg-surface", "bg-elevated", "bg-hover"]) {
     assert.match(skin, new RegExp(`--dsw-alias-${name}: var\\(--dsw-alias-`));
   }
-  assert.equal((skin.match(/--dsw-alias-label-deep-diving:/g) || []).length, 4);
+  const existing = skin.slice(0, skin.indexOf("7. 紫藤与白桃"));
+  assert.equal((existing.match(/--dsw-alias-label-deep-diving:/g) || []).length, 4);
+  assert.match(skin.slice(existing.length), /--dsw-alias-label-deep-diving:/);
   const layout = fs.readFileSync(new URL("./client.js", import.meta.url), "utf8");
   assert.match(layout, /_panelTrailing"\] \{\s+position: absolute;/);
 });
 
 test("晴空皮肤：浮板避开抽屉与全屏右栏，选中时自动收纳输入框工具", () => {
   const css = loadClientExports().buildThemeSkinsCss();
-  const sky = css.slice(css.indexOf("6. 晴空"));
+  const skyStart = css.indexOf("6. 晴空");
+  const wisteriaStart = css.indexOf("7. 紫藤与白桃");
+  const sky = css.slice(skyStart, wisteriaStart > skyStart ? wisteriaStart : css.length);
   assert.match(sky, /:not\(\[data-sidebar-drawer\]\) \[class\*="_centerCol"\]/);
   assert.match(sky, /:not\(\[data-rightbar-fullscreen\]\) \[data-rightbar-col\]/);
   assert.match(sky, /\[data-message-bubble\]/);
   assert.match(fs.readFileSync(new URL("./client.js", import.meta.url), "utf8"), /prefs\.minimalChrome \|\| prefs\.themeSkin === "sky"/);
+});
+
+test("紫藤与白桃皮肤：共享变量、四时段区分、日间定稿色值与新会话按钮克制", () => {
+  const mod = loadClientExports();
+  const entry = mod.SKIN_CATALOG.find((s) => s.id === "wisteria");
+  assert.ok(entry, "SKIN_CATALOG 必须包含 wisteria");
+  assert.equal(entry.label, "紫藤与白桃");
+
+  const css = mod.buildThemeSkinsCss();
+  const wisteria = css.slice(css.indexOf("7. 紫藤与白桃"));
+  assert.ok(!/\bzoom\s*:/i.test(wisteria), "严禁使用 CSS zoom");
+  assert.ok(!/\bfilter\s*:\s*[^;]*hue-rotate/i.test(wisteria.replace(/--dsh-w-watermark-filter:[^;]+;/g, "")), "禁止给整窗或正文图片施加全局滤镜");
+  for (const dp of ["dawn", "day", "dusk", "night"]) {
+    assert.match(wisteria, new RegExp(`body:not\\(\\[data-ds-dark-theme\\]\\)\\[data-dsh-compact-skin="wisteria"\\]\\[data-dsh-daypart="${dp}"\\]`));
+    assert.match(wisteria, new RegExp(`body\\[data-ds-dark-theme\\]\\[data-dsh-compact-skin="wisteria"\\]\\[data-dsh-daypart="${dp}"\\]`));
+  }
+  assert.match(wisteria, /--dsh-w-bg:\s*#fdfafe/i);
+  assert.match(wisteria, /--dsh-w-text:\s*#30304c/i);
+  assert.match(wisteria, /--dsh-w-sub:\s*#515771/i);
+  assert.match(wisteria, /--dsh-w-accent:\s*#6957bc/i);
+  assert.match(wisteria, /--dsh-w-btn-bg:\s*#dad5ff/i);
+  assert.match(wisteria, /button\[class\*="_newSession"\]/);
+  assert.match(wisteria, /--dsh-w-new-bg/);
+  assert.match(wisteria, /--dsh-w-new-border/);
+  assert.match(wisteria, /--dsh-w-code-bg/);
+  assert.match(wisteria, /::-webkit-scrollbar-thumb/);
+
+  // 确认四个时段浅色底色与强调色有真实区分
+  const blockProp = (dp, prop) => {
+    const marker = `body:not([data-ds-dark-theme])[data-dsh-compact-skin="wisteria"][data-dsh-daypart="${dp}"]`;
+    const start = wisteria.indexOf(marker);
+    assert.ok(start >= 0, `缺少 ${dp} 浅色块`);
+    const body = wisteria.slice(start, wisteria.indexOf("}", start));
+    const match = body.match(new RegExp(`${prop}:\\s*([^;]+);`));
+    assert.ok(match, `${dp} 缺少 ${prop}`);
+    return match[1].trim();
+  };
+  assert.equal(new Set(["dawn", "day", "dusk", "night"].map((dp) => blockProp(dp, "--dsh-w-bg"))).size, 4);
+  assert.equal(new Set(["dawn", "day", "dusk", "night"].map((dp) => blockProp(dp, "--dsh-w-accent"))).size, 4);
+});
+
+test("wisteriaDaypart 纯函数边界、跨午夜与默认回退", () => {
+  const mod = loadClientExports();
+  const at = (h, m = 0, s = 0) => new Date(2026, 5, 15, h, m, s);
+  assert.equal(mod.wisteriaDaypart(at(4, 59, 59)), "night");
+  assert.equal(mod.wisteriaDaypart(at(5, 0, 0)), "dawn");
+  assert.equal(mod.wisteriaDaypart(at(8, 59, 59)), "dawn");
+  assert.equal(mod.wisteriaDaypart(at(9, 0, 0)), "day");
+  assert.equal(mod.wisteriaDaypart(at(16, 59, 59)), "day");
+  assert.equal(mod.wisteriaDaypart(at(17, 0, 0)), "dusk");
+  assert.equal(mod.wisteriaDaypart(at(20, 59, 59)), "dusk");
+  assert.equal(mod.wisteriaDaypart(at(21, 0, 0)), "night");
+  assert.equal(mod.wisteriaDaypart(at(23, 59, 59)), "night");
+  assert.equal(mod.wisteriaDaypart(at(0, 0, 0)), "night");
+  assert.equal(mod.wisteriaDaypart(at(3, 30, 0)), "night");
+
+  assert.equal(mod.msUntilNextDaypart(at(4, 59, 0)), 60 * 1000);
+  assert.equal(mod.msUntilNextDaypart(at(23, 30, 0)), 5.5 * 3600 * 1000);
+  assert.equal(mod.msUntilNextDaypart(at(9, 0, 0)), 8 * 3600 * 1000);
+  assert.equal(mod.normalizePrefs({}).themeSkin, "glass-white");
+});
+
+test("createWisteriaClockScheduler：边界触发、唤醒重算、换肤回切与清理", () => {
+  const mod = loadClientExports();
+  let currentMs = new Date(2026, 5, 15, 8, 59, 0).getTime();
+  let nextTimerId = 1;
+  const timers = new Map();
+  const listeners = new Map();
+  const seen = [];
+
+  const scheduler = mod.createWisteriaClockScheduler({
+    now: () => new Date(currentMs),
+    setTimeout: (fn, ms) => {
+      const id = nextTimerId++;
+      timers.set(id, { fn, ms });
+      return id;
+    },
+    clearTimeout: (id) => timers.delete(id),
+    addListener: (name, fn) => listeners.set(name, fn),
+    removeListener: (name, fn) => {
+      if (listeners.get(name) === fn) listeners.delete(name);
+    },
+    onDaypart: (dp) => seen.push(dp),
+  });
+
+  assert.equal(scheduler.start(), "dawn");
+  assert.deepEqual(seen, ["dawn"]);
+  assert.equal(timers.size, 1, "只应挂一个边界定时器，绝不每秒轮询");
+  const [firstId, firstTimer] = [...timers.entries()][0];
+  assert.equal(firstTimer.ms, 60 * 1000);
+  assert.ok(listeners.has("focus") && listeners.has("pageshow") && listeners.has("visibilitychange"));
+
+  // 推进到 09:00 边界
+  currentMs = new Date(2026, 5, 15, 9, 0, 0).getTime();
+  timers.delete(firstId);
+  firstTimer.fn();
+  assert.deepEqual(seen, ["dawn", "day"]);
+  assert.equal(timers.size, 1);
+
+  // 睡眠唤醒跨午夜到次日 02:00
+  currentMs = new Date(2026, 5, 16, 2, 0, 0).getTime();
+  listeners.get("focus")();
+  assert.deepEqual(seen, ["dawn", "day", "night"]);
+
+  // 停用清理定时器与监听器
+  scheduler.stop();
+  assert.equal(timers.size, 0);
+  assert.equal(listeners.size, 0);
+
+  // 重新启动（模拟从其他皮肤切回 wisteria）
+  currentMs = new Date(2026, 5, 16, 18, 0, 0).getTime();
+  assert.equal(scheduler.start(), "dusk");
+  assert.deepEqual(seen, ["dawn", "day", "night", "dusk"]);
+  scheduler.dispose();
+  assert.equal(timers.size, 0);
+  assert.equal(listeners.size, 0);
+});
+
+test("syncBodyAttributes 在 wisteria 下写 data-dsh-daypart，切回其他皮肤或关闭时清理", () => {
+  const mod = loadClientExports();
+  const attrs = new Map();
+  const fakeDoc = {
+    body: {
+      setAttribute: (k, v) => attrs.set(k, String(v)),
+      removeAttribute: (k) => attrs.delete(k),
+    },
+  };
+  mod.syncBodyAttributes(fakeDoc, mod.normalizePrefs({ themeSkin: "wisteria" }), "dusk");
+  assert.equal(attrs.get("data-dsh-compact-skin"), "wisteria");
+  assert.equal(attrs.get("data-dsh-daypart"), "dusk");
+
+  mod.syncBodyAttributes(fakeDoc, mod.normalizePrefs({ themeSkin: "sky" }), "dawn");
+  assert.equal(attrs.get("data-dsh-compact-skin"), "sky");
+  assert.equal(attrs.has("data-dsh-daypart"), false);
+
+  mod.syncBodyAttributes(fakeDoc, mod.normalizePrefs({ themeSkin: "native" }));
+  assert.equal(attrs.has("data-dsh-compact-skin"), false);
+  assert.equal(attrs.has("data-dsh-daypart"), false);
+});
+
+test("四时段的八套配色都能区分文字、按钮与代码注释", () => {
+  const css = loadClientExports().buildThemeSkinsCss();
+  function luma(hex) {
+    assert.match(hex, /^#[0-9a-f]{6}$/i);
+    const rgb = hex.slice(1).match(/../g).map((part) => {
+      const c = Number.parseInt(part, 16) / 255;
+      return c <= .04045 ? c / 12.92 : ((c + .055) / 1.055) ** 2.4;
+    });
+    return rgb[0] * .2126 + rgb[1] * .7152 + rgb[2] * .0722;
+  }
+  for (const scheme of [":not([data-ds-dark-theme])", "[data-ds-dark-theme]"]) {
+    const colors = new Set();
+    for (const part of ["dawn", "day", "dusk", "night"]) {
+      const key = 'body' + scheme + '[data-dsh-compact-skin="wisteria"][data-dsh-daypart="' + part + '"]';
+      const start = css.indexOf(key);
+      assert.notEqual(start, -1);
+      const rule = css.slice(start, css.indexOf("}", start));
+      const map = new Map([...rule.matchAll(/--dsh-w-([\w-]+):\s*([^;]+);/g)].map(([, k, v]) => [k, v]));
+      colors.add(map.get("btn-bg"));
+      for (const [fg, bg] of [
+        ["text", "bg"], ["sub", "bg"], ["muted", "bg"], ["accent", "bg"],
+        ["link", "bg"], ["new-fg", "surface-solid"], ["btn-fg", "btn-bg"],
+        ["onfill", "fill"], ["bubble-fg", "bubble-bg"], ["code-cmt", "code-bg"],
+      ]) {
+        const a = luma(map.get(fg)), b = luma(map.get(bg));
+        const contrast = (Math.max(a, b) + .05) / (Math.min(a, b) + .05);
+        assert.ok(contrast >= 4.5, [scheme, part, fg, bg, contrast.toFixed(2)].join(" "));
+      }
+    }
+    assert.equal(colors.size, 4);
+  }
+});
+
+test("本地四个整点前一毫秒只等一毫秒；宿主传入的时间戳和 Date 一致", () => {
+  const mod = loadClientExports();
+  for (const [hour, part] of [[5, "dawn"], [9, "day"], [17, "dusk"], [21, "night"]]) {
+    const date = new Date(2026, 11, 30, hour);
+    assert.equal(mod.msUntilNextDaypart(date.getTime() - 1), 1);
+    assert.equal(mod.wisteriaDaypart(date), part);
+    assert.equal(mod.wisteriaDaypart(date.getTime()), part);
+  }
 });
 
 test("新会话按钮的规则只作用于按钮本身，不改动按钮内的图标与文字容器", () => {
