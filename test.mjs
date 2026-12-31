@@ -619,3 +619,45 @@ test("新会话按钮的规则只作用于按钮本身，不改动按钮内的�
     .filter((line) => !/button\[class\*="_newSession"\]/.test(line));
   assert.deepEqual(bare, []);
 });
+
+test("孤儿 portal tooltip 检测与清理：命中左上角红绿灯区自动隐藏，跳过正常位置与 pinned", () => {
+  const mod = loadClientExports();
+  const css = mod.buildLayoutCss();
+  assert.match(css, /\[role="tooltip"\]\[data-portal="true"\]\[data-dcl-orphaned-tooltip="1"\]/);
+
+  assert.equal(mod.isOrphanedPortalTooltipRect({ left: 12, top: 8, width: 64, height: 26 }), true);
+  assert.equal(mod.isOrphanedPortalTooltipRect({ left: 120, top: 8, width: 64, height: 26 }), false);
+  assert.equal(mod.isOrphanedPortalTooltipRect({ left: 12, top: 44, width: 64, height: 26 }), false);
+  assert.equal(mod.isOrphanedPortalTooltipRect({ left: 0, top: 0, width: 0, height: 0 }), false);
+
+  const makeTip = (rect, { pinned = false } = {}) => {
+    const attrs = new Map([
+      ["role", "tooltip"],
+      ["data-portal", "true"],
+    ]);
+    if (pinned) attrs.set("data-pinned", "true");
+    return {
+      getAttribute: (k) => attrs.get(k) ?? null,
+      hasAttribute: (k) => attrs.has(k),
+      setAttribute: (k, v) => attrs.set(k, String(v)),
+      getBoundingClientRect: () => rect,
+      attrs,
+    };
+  };
+
+  const stuckTip = makeTip({ left: 12, top: 8, width: 64, height: 26 });
+  const normalTip = makeTip({ left: 220, top: 180, width: 64, height: 26 });
+  const pinnedTip = makeTip({ left: 12, top: 8, width: 64, height: 26 }, { pinned: true });
+  const fakeDoc = {
+    querySelectorAll: () => [stuckTip, normalTip, pinnedTip],
+  };
+
+  assert.equal(mod.sweepOrphanedPortalTooltips(fakeDoc), 1);
+  assert.equal(stuckTip.attrs.get("data-dcl-orphaned-tooltip"), "1");
+  assert.equal(normalTip.attrs.has("data-dcl-orphaned-tooltip"), false);
+  assert.equal(pinnedTip.attrs.has("data-dcl-orphaned-tooltip"), false);
+
+  assert.equal(mod.sweepOrphanedPortalTooltips(fakeDoc, { force: true }), 1);
+  assert.equal(normalTip.attrs.get("data-dcl-orphaned-tooltip"), "1");
+  assert.equal(pinnedTip.attrs.has("data-dcl-orphaned-tooltip"), false);
+});

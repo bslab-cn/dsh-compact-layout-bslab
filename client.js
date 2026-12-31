@@ -15,6 +15,8 @@ window.__ModuleLoader__.load({
     const UI_STYLE_ID = "dsh-compact-layout-ui";
     const TOAST_ID = "dsh-compact-layout-toast";
     const ZEN_PILL_ID = "dsh-compact-layout-zen-pill";
+    const ORPHAN_TOOLTIP_ATTR = "data-dcl-orphaned-tooltip";
+    const ORPHAN_TOOLTIP_SELECTOR = '[role="tooltip"][data-portal="true"]';
 
     const BODY_MODE_ATTR = "data-dsh-compact-mode";
     const BODY_NAV_ATTR = "data-dsh-compact-nav";
@@ -965,6 +967,12 @@ html body[${BODY_MINIMAL_ATTR}="1"] [class*="_rightbarCol"] [role="tablist"]:has
   html body [${BODY_COMPOSER_ATTR}] [data-composer-card] {
     transition: none !important;
   }
+}
+
+/* 防止原生 portal tooltip 因锚点消失/坐标归零卡死在左上角红绿灯区域 */
+${ORPHAN_TOOLTIP_SELECTOR}[${ORPHAN_TOOLTIP_ATTR}="1"] {
+  display: none !important;
+  pointer-events: none !important;
 }
 `;
     }
@@ -3019,6 +3027,58 @@ html body[${BODY_SKIN_ATTR}="wisteria"] [class*="_brandName"] {
       }
     }
 
+    /**
+     * 判断 portal tooltip 是否因锚点隐藏/卸载导致坐标归零，被钳制到左上角 macOS 红绿灯禁区。
+     */
+    function isOrphanedPortalTooltipRect(rect) {
+      if (!rect || typeof rect !== "object") return false;
+      const left = Number(rect.left);
+      const top = Number(rect.top);
+      const width = Number(rect.width);
+      const height = Number(rect.height);
+      if (
+        !Number.isFinite(left) ||
+        !Number.isFinite(top) ||
+        !Number.isFinite(width) ||
+        !Number.isFinite(height)
+      ) {
+        return false;
+      }
+      return width > 0 && height > 0 && left < 76 && top < 28;
+    }
+
+    /**
+     * 隐藏残留/卡死的原生 portal tooltip（不从 DOM 删除，避免破坏 React portal 卸载）。
+     */
+    function sweepOrphanedPortalTooltips(doc, options = {}) {
+      if (!doc || typeof doc.querySelectorAll !== "function") return 0;
+      const force = Boolean(options && options.force);
+      let hiddenCount = 0;
+      for (const el of doc.querySelectorAll(ORPHAN_TOOLTIP_SELECTOR)) {
+        if (!el || typeof el.getAttribute !== "function") continue;
+        if (el.getAttribute(ORPHAN_TOOLTIP_ATTR) === "1") continue;
+        if (el.hasAttribute?.("data-pinned")) continue;
+        if (force) {
+          el.setAttribute?.(ORPHAN_TOOLTIP_ATTR, "1");
+          hiddenCount += 1;
+          continue;
+        }
+        const rect = typeof el.getBoundingClientRect === "function" ? el.getBoundingClientRect() : null;
+        if (isOrphanedPortalTooltipRect(rect)) {
+          el.setAttribute?.(ORPHAN_TOOLTIP_ATTR, "1");
+          hiddenCount += 1;
+        }
+      }
+      return hiddenCount;
+    }
+
+    function cleanupOrphanedTooltipMarks(doc) {
+      if (!doc || typeof doc.querySelectorAll !== "function") return;
+      for (const el of doc.querySelectorAll(`[${ORPHAN_TOOLTIP_ATTR}="1"]`)) {
+        el.removeAttribute?.(ORPHAN_TOOLTIP_ATTR);
+      }
+    }
+
     function loadStoredPrefs(fallbackConfig) {
       try {
         const rawV2 = window.localStorage.getItem(STORAGE_KEY);
@@ -3064,6 +3124,7 @@ html body[${BODY_SKIN_ATTR}="wisteria"] [class*="_brandName"] {
         let toastTimer = null;
         let titleSyncTimer = null;
         let copySyncTimer = null;
+        let tooltipSweepTimer = null;
         let prefs = loadStoredPrefs(config);
         const listeners = new Set();
         const wisteriaClock = createWisteriaClockScheduler({
@@ -3136,6 +3197,18 @@ html body[${BODY_SKIN_ATTR}="wisteria"] [class*="_brandName"] {
           }
           syncPanelButtonTitles(document, prefs.mode !== "off" && prefs.navIconStrip);
           syncBlockquoteCopyButtons(document, () => showToast("已复制整段内容"));
+          sweepOrphanedPortalTooltips(document);
+        }
+
+        function scheduleTooltipSweep() {
+          if (disposed) return;
+          if (tooltipSweepTimer) clearTimeout(tooltipSweepTimer);
+          tooltipSweepTimer = setTimeout(() => {
+            tooltipSweepTimer = null;
+            if (!disposed) {
+              sweepOrphanedPortalTooltips(document);
+            }
+          }, 60);
         }
 
         function scheduleTitleSync() {
@@ -3170,6 +3243,10 @@ html body[${BODY_SKIN_ATTR}="wisteria"] [class*="_brandName"] {
 
         const onKeyDown = (event) => {
           if (disposed || !event) return;
+          if (event.key === "Escape") {
+            sweepOrphanedPortalTooltips(document, { force: true });
+            return;
+          }
           if (!event.metaKey || !event.altKey || event.ctrlKey || event.shiftKey) return;
           const code = String(event.code || "");
           const key = String(event.key || "").toLowerCase();
@@ -3187,7 +3264,37 @@ html body[${BODY_SKIN_ATTR}="wisteria"] [class*="_brandName"] {
           }
         };
 
+        const onGlobalTooltipDismiss = () => {
+          if (disposed) return;
+          sweepOrphanedPortalTooltips(document, { force: true });
+        };
+
         document.addEventListener("keydown", onKeyDown, true);
+        document.addEventListener("pointerdown", onGlobalTooltipDismiss, true);
+        document.addEventListener("wheel", onGlobalTooltipDismiss, { capture: true, passive: true });
+        window.addEventListener("blur", onGlobalTooltipDismiss);
+
+        let tooltipObserver = null;
+        if (typeof MutationObserver === "function" && document.body) {
+          tooltipObserver = new MutationObserver((mutations) => {
+            for (const m of mutations) {
+              if (!m?.addedNodes) continue;
+              for (const node of m.addedNodes) {
+                if (
+                  node &&
+                  node.nodeType === 1 &&
+                  typeof node.getAttribute === "function" &&
+                  node.getAttribute("role") === "tooltip" &&
+                  node.getAttribute("data-portal") === "true"
+                ) {
+                  scheduleTooltipSweep();
+                  return;
+                }
+              }
+            }
+          });
+          tooltipObserver.observe(document.body, { childList: true });
+        }
 
         let domObserver = null;
         if (typeof MutationObserver === "function" && document.body) {
@@ -3546,9 +3653,14 @@ html body[${BODY_SKIN_ATTR}="wisteria"] [class*="_brandName"] {
           if (toastTimer) clearTimeout(toastTimer);
           if (titleSyncTimer) clearTimeout(titleSyncTimer);
           if (copySyncTimer) clearTimeout(copySyncTimer);
+          if (tooltipSweepTimer) clearTimeout(tooltipSweepTimer);
           wisteriaClock.stop();
           domObserver?.disconnect?.();
+          tooltipObserver?.disconnect?.();
           document.removeEventListener("keydown", onKeyDown, true);
+          document.removeEventListener("pointerdown", onGlobalTooltipDismiss, true);
+          document.removeEventListener("wheel", onGlobalTooltipDismiss, true);
+          window.removeEventListener("blur", onGlobalTooltipDismiss);
           try {
             if (typeof disposeSettingsSlot === "function") disposeSettingsSlot();
             else disposeSettingsSlot?.dispose?.();
@@ -3559,6 +3671,7 @@ html body[${BODY_SKIN_ATTR}="wisteria"] [class*="_brandName"] {
           } catch {}
           syncPanelButtonTitles(document, false);
           cleanupBlockquoteCopyButtons(document);
+          cleanupOrphanedTooltipMarks(document);
           for (const attr of [
             BODY_MODE_ATTR,
             BODY_NAV_ATTR,
@@ -3612,6 +3725,8 @@ html body[${BODY_SKIN_ATTR}="wisteria"] [class*="_brandName"] {
     exports.cleanupBlockquoteCopyButtons = cleanupBlockquoteCopyButtons;
     exports.classifyLayoutMutations = classifyLayoutMutations;
     exports.collectComposerToolItems = collectComposerToolItems;
+    exports.isOrphanedPortalTooltipRect = isOrphanedPortalTooltipRect;
+    exports.sweepOrphanedPortalTooltips = sweepOrphanedPortalTooltips;
     return module.exports;
   },
 });
