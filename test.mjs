@@ -13,11 +13,13 @@ import {
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
-function loadClientExports() {
+function loadClientExports(globals = {}) {
   const source = fs.readFileSync(path.join(__dirname, "client.js"), "utf8");
   let loaded = null;
   const sandbox = {
     window: {
+      addEventListener() {},
+      removeEventListener() {},
       __ModuleLoader__: {
         load(spec) {
           loaded = spec;
@@ -37,6 +39,7 @@ function loadClientExports() {
     console,
     setTimeout,
     clearTimeout,
+    ...globals,
   };
   vm.runInNewContext(source, sandbox, { filename: "client.js" });
   assert.ok(loaded && typeof loaded.factory === "function", "client.js 必须通过 __ModuleLoader__.load 注册");
@@ -237,6 +240,109 @@ test("DOM 属性同步、皮肤切换、禅意开关与全量清理", () => {
     zenMode: false,
   });
   assert.equal(attrs.size, 0, "全关后 body 不应残留任何属性");
+});
+
+function mountLedgerStrip(t, prefs = {}) {
+  // 从桌面实测的 255px 图标条取值，账本在第二位，末个按钮为“更多”。
+  const nav = { right: 270 };
+  const last = { right: 212, top: 125, width: 30, height: 28 };
+  const origin = { right: 80, top: 125, width: 44.5, height: 19 };
+  const box = (rect) => ({ getBoundingClientRect: () => rect });
+  const strip = {
+    ...box(nav),
+    querySelectorAll: (sel) => sel.includes("_panelRow") ? [box(origin), box(last)] : [],
+  };
+  const styles = new Map();
+  const badge = {
+    isConnected: true,
+    closest: (sel) => sel.includes("_panelList") ? strip : sel.includes("_panelTrailing") ? box(origin) : null,
+    style: { setProperty: (k, v) => styles.set(k, v), removeProperty: (k) => styles.delete(k) },
+  };
+  const observed = new Set();
+  let resize, mutations, pending, dispose;
+  const mod = loadClientExports({
+    document: {
+      body: { setAttribute() {}, removeAttribute() {} },
+      addEventListener() {}, removeEventListener() {},
+      getElementById: () => ({ remove() {} }),
+      querySelectorAll: () => [],
+      querySelector: (sel) => sel.includes(".tl-badge-side") && badge.isConnected ? badge : null,
+    },
+    ResizeObserver: class {
+      constructor(fn) { resize = fn; }
+      observe(node) { observed.add(node); }
+      disconnect() { observed.clear(); }
+    },
+    MutationObserver: class {
+      constructor(fn) { this.fn = fn; }
+      observe(_, options) { if (options.subtree) mutations = this.fn; }
+      disconnect() {}
+    },
+    setTimeout(fn) { pending = fn; return 1; },
+    clearTimeout() { pending = null; },
+  });
+  mod.apply({ effect(install) { dispose = install(); } }, { mode: "compact", navIconStrip: true, ...prefs });
+  t.after(dispose);
+  function toggleStrip(connected) {
+    badge.isConnected = connected;
+    const node = { nodeType: 1, tagName: "NAV", matches: (sel) => sel.includes("nav") };
+    mutations([connected ? { addedNodes: [node] } : { removedNodes: [node] }]);
+    const callback = pending;
+    pending = null;
+    callback();
+  }
+  return { nav, last, origin, styles, observed, resize, toggleStrip, dispose, badge, strip, css: mod.buildLayoutCss() };
+}
+
+test("总账用量在末个按钮右侧居中，数字变长或侧栏收窄时不与图标重叠", (t) => {
+  const { nav, last, origin, styles, resize, css } = mountLedgerStrip(t);
+  const rule = css.match(/\.tl-badge-side\s*\{([^{}]*)\}/)?.[1] ?? "";
+  assert.match(rule, /white-space:\s*nowrap/);
+  assert.match(rule, /translate:\s*var\(--dcl-usage-offset/);
+  assert.match(rule, /visibility:\s*var\(--dcl-usage-visible,\s*hidden\)/);
+  const offset = () => styles.get("--dcl-usage-offset");
+  assert.equal(styles.get("--dcl-usage-visible"), "visible");
+  assert.equal(offset(), "187px 4.5px");
+  origin.width = 51.3;
+  resize();
+  assert.equal(offset(), "187px 4.5px", "长数字仍保持右对齐");
+  nav.right = 260;
+  resize();
+  assert.equal(styles.size, 0, "余宽不足时收起读数");
+  origin.width = 44;
+  resize();
+  assert.equal(offset(), "177px 4.5px", "留足间距时恢复读数");
+  origin.top -= 54;
+  last.top -= 54;
+  resize();
+  assert.equal(offset(), "177px 4.5px", "工具栏整体滚动不改变用量与按钮的相对位置");
+  last.top += 31;
+  last.right = 47;
+  resize();
+  resize();
+  assert.equal(offset(), "177px 35.5px", "跟随末行按钮，多次测量不累加位移");
+});
+
+test("总账随图标条重新挂载，卸载后不残留定位和尺寸监听", (t) => {
+  const { observed, badge, strip, styles, toggleStrip, dispose } = mountLedgerStrip(t, { mode: "ultra" });
+  assert.deepEqual(observed, new Set([strip, badge]));
+  toggleStrip(false);
+  assert.equal(observed.size, 0);
+  assert.equal(styles.size, 0);
+  toggleStrip(true);
+  assert.deepEqual(observed, new Set([strip, badge]));
+  assert.equal(styles.get("--dcl-usage-visible"), "visible");
+  dispose();
+  assert.equal(observed.size, 0);
+  assert.equal(styles.size, 0);
+});
+
+test("停用紧凑布局或改回文字导航时不接管总账位置", (t) => {
+  for (const prefs of [{ mode: "off" }, { navIconStrip: false }]) {
+    const { observed, styles } = mountLedgerStrip(t, prefs);
+    assert.equal(observed.size, 0);
+    assert.equal(styles.size, 0);
+  }
 });
 
 test("引用块右上角一键复制：去重注入、跳过嵌套、纯净提取与卸载清理", () => {
