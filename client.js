@@ -462,42 +462,23 @@ html body[${BODY_MODE_ATTR}="ultra"][${BODY_NAV_ATTR}="1"] [class*="_root"]:not(
   min-width: 0;
 }
 
-/* 总账用量跟在末个按钮右侧，仍属于原来的账本按钮。空位不够时只保留图标。 */
+/* 保留账本按钮和原生提示，只把用量移到工具栏末尾的空位。 */
 html body:is([${BODY_MODE_ATTR}="compact"], [${BODY_MODE_ATTR}="ultra"])[${BODY_NAV_ATTR}="1"]
-  [class*="_root"]:not([class*="_collapsed"]) [class*="_panelList"]:has(.tl-badge-side) {
-  position: relative;
-  anchor-scope: --dcl-nav-end;
-
-  & > :last-child {
-    anchor-name: --dcl-nav-end;
-  }
-
-  & > [class*="_panelEntry"]:has(.tl-badge-side),
-  & [class*="_panelRow"]:has(.tl-badge-side) {
-    position: static;
-  }
-
-  & [class*="_panelTrailing"]:has(.tl-badge-side) {
-    display: none;
-    @supports (position-area: right center) and (position-visibility: no-overflow) {
-      display: inline-flex;
-      position-anchor: --dcl-nav-end;
-      position-area: right center;
-      position-visibility: no-overflow;
-      inset: auto;
-      place-self: center end;
-      margin: 0 3px 0 1px;
-      width: max-content;
-      opacity: 1;
-    }
-  }
+  [class*="_root"]:not([class*="_collapsed"]) [class*="_panelList"] [class*="_panelTrailing"]:has(.tl-badge-side) {
+  width: max-content;
+  visibility: hidden;
+  pointer-events: none;
+  opacity: 1;
 
   & .tl-badge-side {
+    display: inline-block;
+    visibility: var(--dcl-usage-visible, hidden);
+    translate: var(--dcl-usage-offset, 0px 0px);
+    pointer-events: auto;
     white-space: nowrap;
     padding: 0 5px;
-    font-size: 10.5px;
-    font-weight: 500;
-    line-height: 19px;
+    font: 500 10.5px/19px -apple-system, system-ui, sans-serif;
+    font-variant-numeric: tabular-nums;
     color: var(--dsh-w-accent, var(--dsw-alias-label-primary, currentColor));
     background: color-mix(in srgb, currentColor 10%, transparent);
   }
@@ -2854,6 +2835,45 @@ html body[${BODY_SKIN_ATTR}="wisteria"] [class*="_brandName"] {
       return items;
     }
 
+    function createLedgerBadgeLayout(doc) {
+      let badge = null;
+      let strip = null;
+      function place() {
+        if (!badge?.isConnected || !strip) return;
+        const rows = strip.querySelectorAll('[class*="_panelRow"]');
+        const last = rows[rows.length - 1]?.getBoundingClientRect();
+        // 以未移动的尾部容器为基准，避免反复测量时累加偏移。
+        const origin = badge.closest('[class*="_panelTrailing"]')?.getBoundingClientRect();
+        const right = strip.getBoundingClientRect().right - 3;
+        if (!last?.width || !origin?.width || right - last.right < origin.width + 1) {
+          badge.style.removeProperty("--dcl-usage-visible");
+          badge.style.removeProperty("--dcl-usage-offset");
+          return;
+        }
+        const x = right - origin.right;
+        const y = last.top + (last.height - origin.height) / 2 - origin.top;
+        badge.style.setProperty("--dcl-usage-offset", x + "px " + y + "px");
+        badge.style.setProperty("--dcl-usage-visible", "visible");
+      }
+      const observer = typeof ResizeObserver === "function" ? new ResizeObserver(place) : null;
+      return (enabled) => {
+        const next = enabled ? doc.querySelector('[class*="_panelList"] .tl-badge-side') : null;
+        const nav = next?.closest('[class*="_panelList"]');
+        if (badge !== next || strip !== nav) {
+          observer?.disconnect();
+          badge?.style.removeProperty("--dcl-usage-visible");
+          badge?.style.removeProperty("--dcl-usage-offset");
+          badge = next;
+          strip = nav;
+          if (badge && strip) {
+            observer?.observe(strip);
+            observer?.observe(badge);
+          }
+        }
+        place();
+      };
+    }
+
     function syncPanelButtonTitles(doc, enabled) {
       if (!doc || typeof doc.querySelectorAll !== "function") return;
       const buttons = doc.querySelectorAll('[class*="_panelList"] [class*="_panelRow"]');
@@ -3167,6 +3187,7 @@ html body[${BODY_SKIN_ATTR}="wisteria"] [class*="_brandName"] {
         let copySyncTimer = null;
         let tooltipSweepTimer = null;
         let prefs = loadStoredPrefs(config);
+        const syncLedgerBadge = createLedgerBadgeLayout(document);
         const listeners = new Set();
         const wisteriaClock = createWisteriaClockScheduler({
           onDaypart: (dp) => {
@@ -3237,6 +3258,7 @@ html body[${BODY_SKIN_ATTR}="wisteria"] [class*="_brandName"] {
             syncBodyAttributes(document, prefs);
           }
           syncPanelButtonTitles(document, prefs.mode !== "off" && prefs.navIconStrip);
+          syncLedgerBadge(prefs.mode !== "off" && prefs.navIconStrip);
           syncBlockquoteCopyButtons(document, () => showToast("已复制整段内容"));
           sweepOrphanedPortalTooltips(document);
         }
@@ -3258,6 +3280,7 @@ html body[${BODY_SKIN_ATTR}="wisteria"] [class*="_brandName"] {
             titleSyncTimer = null;
             if (!disposed) {
               syncPanelButtonTitles(document, prefs.mode !== "off" && prefs.navIconStrip);
+              syncLedgerBadge(prefs.mode !== "off" && prefs.navIconStrip);
             }
           }, 120);
         }
@@ -3697,6 +3720,7 @@ html body[${BODY_SKIN_ATTR}="wisteria"] [class*="_brandName"] {
           if (tooltipSweepTimer) clearTimeout(tooltipSweepTimer);
           wisteriaClock.stop();
           domObserver?.disconnect?.();
+          syncLedgerBadge(false);
           tooltipObserver?.disconnect?.();
           document.removeEventListener("keydown", onKeyDown, true);
           document.removeEventListener("pointerdown", onGlobalTooltipDismiss, true);
