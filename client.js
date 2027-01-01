@@ -462,6 +462,47 @@ html body[${BODY_MODE_ATTR}="ultra"][${BODY_NAV_ATTR}="1"] [class*="_root"]:not(
   min-width: 0;
 }
 
+/* 总账用量跟在末个按钮右侧，仍属于原来的账本按钮。空位不够时只保留图标。 */
+html body:is([${BODY_MODE_ATTR}="compact"], [${BODY_MODE_ATTR}="ultra"])[${BODY_NAV_ATTR}="1"]
+  [class*="_root"]:not([class*="_collapsed"]) [class*="_panelList"]:has(.tl-badge-side) {
+  position: relative;
+  anchor-scope: --dcl-nav-end;
+
+  & > :last-child {
+    anchor-name: --dcl-nav-end;
+  }
+
+  & > [class*="_panelEntry"]:has(.tl-badge-side),
+  & [class*="_panelRow"]:has(.tl-badge-side) {
+    position: static;
+  }
+
+  & [class*="_panelTrailing"]:has(.tl-badge-side) {
+    display: none;
+    @supports (position-area: right center) and (position-visibility: no-overflow) {
+      display: inline-flex;
+      position-anchor: --dcl-nav-end;
+      position-area: right center;
+      position-visibility: no-overflow;
+      inset: auto;
+      place-self: center end;
+      margin: 0 3px 0 1px;
+      width: max-content;
+      opacity: 1;
+    }
+  }
+
+  & .tl-badge-side {
+    white-space: nowrap;
+    padding: 0 5px;
+    font-size: 10.5px;
+    font-weight: 500;
+    line-height: 19px;
+    color: var(--dsh-w-accent, var(--dsw-alias-label-primary, currentColor));
+    background: color-mix(in srgb, currentColor 10%, transparent);
+  }
+}
+
 /* 工作区标题栏 + 行高 */
 html body[${BODY_MODE_ATTR}="compact"] [class*="_regionArea"] [class*="_root"] {
   --workspace-toolbar-height: 26px;
