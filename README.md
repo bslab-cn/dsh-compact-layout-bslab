@@ -1,11 +1,27 @@
 # DSH 主题皮肤与高密度紧凑布局美化引擎（`dsh-compact-layout-bslab` v0.2.3）
 
+[![npm version](https://img.shields.io/npm/v/dsh-compact-layout-bslab?style=flat-square&color=e5b869&label=npm)](https://www.npmjs.com/package/dsh-compact-layout-bslab)
+[![npm downloads](https://img.shields.io/npm/dm/dsh-compact-layout-bslab?style=flat-square&color=34d399&label=downloads)](https://www.npmjs.com/package/dsh-compact-layout-bslab)
+[![GitHub stars](https://img.shields.io/github/stars/bslab-cn/dsh-compact-layout-bslab?style=flat-square&color=60a5fa)](https://github.com/bslab-cn/dsh-compact-layout-bslab)
+[![License: MIT](https://img.shields.io/badge/license-MIT-8b5cf6?style=flat-square)](./LICENSE)
+
 > **简体中文** | [English](./README.en.md) | 官网：[bslab.cn](https://bslab.cn)
 >
 > **v0.2.3 更新亮点**：新增 DOM 突变分类过滤器 `classifyLayoutMutations`，AI 高频流式吐字期间不再反复全页扫描 `blockquote` 与侧栏节点（流式期无效全树扫描降为 0），仅在引用块或导航实质变更时增量同步。
 
 为 **DeepSeek Harness（DSH）** 打造的一站式 **UI 美化、主题皮肤、侧边栏瘦身、阅读排版与禅意专注模式** 插件（BSLab 出品）。
 零侵入、不改官方安装包、支持 **零重启实时热切换**，全面适配 **DSH 0.2.x / 0.3.0+**，并与 `dsh-ui-zoom-bslab`（字号缩放）无冲突协同工作。
+
+## 效果演示
+
+![dsh-compact-layout-bslab 昼夜皮肤热切换、三档密度与禅意模式演示](https://raw.githubusercontent.com/bslab-cn/dsh-compact-layout-bslab/main/docs/assets/demo.gif)
+
+*实时动图：零重启秒切昼夜护眼皮肤、极密布局与禅意专注模式*
+
+| 4 套昼夜高定皮肤同屏对比 | 三档信息密度与禅意专注模式 |
+| :---: | :---: |
+| ![晨纸、暖灰、深林、曜夜 4 套昼夜高定皮肤同屏对比](https://raw.githubusercontent.com/bslab-cn/dsh-compact-layout-bslab/main/docs/assets/themes-showcase.png) | ![舒适、紧凑、极密三档信息密度与禅意专注模式](https://raw.githubusercontent.com/bslab-cn/dsh-compact-layout-bslab/main/docs/assets/density-zen.png) |
+| *零重启热切换 · 浅/深双态护栏零反色穿帮* | *舒适 / 紧凑 / 极密三档侧栏 + `⌥⌘Z` 禅意隐藏双栏* |
 
 ---
 

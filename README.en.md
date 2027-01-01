@@ -1,11 +1,27 @@
 # DSH Compact Layout, Theme Skins & Zen Focus Engine (`dsh-compact-layout-bslab` v0.2.3)
 
+[![npm version](https://img.shields.io/npm/v/dsh-compact-layout-bslab?style=flat-square&color=e5b869&label=npm)](https://www.npmjs.com/package/dsh-compact-layout-bslab)
+[![npm downloads](https://img.shields.io/npm/dm/dsh-compact-layout-bslab?style=flat-square&color=34d399&label=downloads)](https://www.npmjs.com/package/dsh-compact-layout-bslab)
+[![GitHub stars](https://img.shields.io/github/stars/bslab-cn/dsh-compact-layout-bslab?style=flat-square&color=60a5fa)](https://github.com/bslab-cn/dsh-compact-layout-bslab)
+[![License: MIT](https://img.shields.io/badge/license-MIT-8b5cf6?style=flat-square)](./LICENSE)
+
 > [简体中文](./README.md) | **English** | Website: [bslab.cn](https://bslab.cn)
 >
 > **v0.2.3 Highlights**: Adds `classifyLayoutMutations` filtering so high-frequency LLM token streaming triggers zero full-document `blockquote` or sidebar scans, syncing only when blockquotes or navigation nodes actually change.
 
 An all-in-one **UI beautification, curated theme skins, slim sidebar, editorial typography, and Zen focus mode** plugin for **DeepSeek Harness (DSH)** by BSLab.
 Zero-patch, hot-swappable without restarts, compatible with **DSH 0.2.x / 0.3.0+**, and designed to work seamlessly alongside `dsh-ui-zoom-bslab`.
+
+## Visual Showcase
+
+![dsh-compact-layout-bslab live demo: theme switching, compact density, and Zen mode](https://raw.githubusercontent.com/bslab-cn/dsh-compact-layout-bslab/main/docs/assets/demo.gif)
+
+*Live demo: hot-swap day/night theme skins, ultra-dense sidebar, and Zen focus mode with zero restarts.*
+
+| 4 Day/Night Theme Skins Side by Side | 3 Density Modes & Zen Focus Mode |
+| :---: | :---: |
+| ![Comparison of 4 day/night curated theme skins](https://raw.githubusercontent.com/bslab-cn/dsh-compact-layout-bslab/main/docs/assets/themes-showcase.png) | ![Three sidebar density modes and distraction-free Zen focus mode](https://raw.githubusercontent.com/bslab-cn/dsh-compact-layout-bslab/main/docs/assets/density-zen.png) |
+| *Zero-restart hot switching with light/dark guardrails* | *Comfortable / Compact / Ultra-Dense + `⌥⌘Z` Zen Focus* |
 
 ---
 
